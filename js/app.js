@@ -206,7 +206,7 @@
         '<span class="nm"><b>' + esc(n) + '</b><small>' + esc([v.who, v.realm].filter(Boolean).join('・')) + '</small></span>' +
         '<span class="fv" style="color:' + c + '">' + esc(v.rel || '陌生') + ' ' + (v.favor | 0) + '</span></summary>' +
         '<div class="bd">' + (XX.img.src(v.img) ? '<img class="npc-pic" src="' + esc(XX.img.src(v.img)) + '" data-zoom="' + esc(XX.img.src(v.img)) + '" alt="">' : '') +
-        esc(v.desc || '') + (v.where ? '<br>📍 ' + esc(v.where) : '') + '</div></details>';
+        esc(v.desc || '') + (v.gone ? '<br>✝ ' + esc(v.gone) : '') + '</div></details>';
     }).join('') : '<p class="small">還沒有認識的人。</p>';
 
     $('itemTabs').innerHTML = XX.ITEM_CATS.map(function (c) {

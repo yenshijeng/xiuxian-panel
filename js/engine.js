@@ -35,8 +35,18 @@ XX.engine = (function () {
   /* 每年修為＝基礎 × 靈根倍率 × 境界倍率 × 環境 */
   function yearRate(s) { return XX.XP_PER_YEAR * rootMul(s) * (XX.REALM_RATE[s.cult.realm] || 1) * (s.env || 1); }
 
+  /* 日期：初一～初十、十一～二十、廿一～三十（初一＝朔日） */
+  function dayLabel(d) {
+    var D = ['', '一', '二', '三', '四', '五', '六', '七', '八', '九', '十'];
+    d = d || 1;
+    if (d <= 10) return '初' + D[d];
+    if (d < 20) return '十' + D[d - 10];
+    if (d === 20) return '二十';
+    if (d < 30) return '廿' + D[d - 20];
+    return '三十';
+  }
   function timeLabel(s) {
-    return XX.ERA + s.time.year + '年・' + XX.NUM[s.time.month] + '月・' + s.time.shi + '時';
+    return XX.ERA + s.time.year + '年・' + XX.NUM[s.time.month] + '月' + dayLabel(s.time.day) + '・' + s.time.shi + '時';
   }
   function stamp(s) { return XX.ERA + s.time.year + '年' + XX.NUM[s.time.month] + '月'; }
   function log(s, text) { s.log.push({ t: stamp(s), s: text }); if (s.log.length > 200) s.log = s.log.slice(-200); }
@@ -237,6 +247,9 @@ XX.engine = (function () {
         case 'npc':
           var p = npc(s, e.name); if (!p) break;
           ['who', 'realm', 'where', 'desc'].forEach(function (k) { if (e[k]) p[k] = String(e[k]).slice(0, 60); });
+          if (e.plan) p.plan = String(e.plan).slice(0, 80);
+          if (e.gone) p.gone = String(e.gone).slice(0, 20);
+          s.seq = (s.seq || 0) + 1; p.upd = s.seq;
           if (e.look) p.look = String(e.look).slice(0, 240);
           if (e.sex === '男' || e.sex === '女') p.sex = e.sex;
           if (e.race === '人' || e.race === '妖' || e.race === '魔') p.race = e.race;
@@ -361,6 +374,11 @@ XX.engine = (function () {
       '傷': s.hurt, '地點': s.place || '未定', '時間': timeLabel(s), '靈石': s.stones
     };
     if (s.world.news && s.world.news.length) o['近來天下事'] = s.world.news.slice(0, 3);
+    /* 世界紀錄：最近更新的 8 位 NPC 的位置與下一個計畫（玩家看不到，只給 AI） */
+    var rec = Object.keys(s.npcs).filter(function (n) { return !s.npcs[n].gone; })
+      .sort(function (a, b) { return (s.npcs[b].upd || 0) - (s.npcs[a].upd || 0); }).slice(0, 8)
+      .map(function (n) { var v = s.npcs[n]; return n + '＠' + (v.where || '不明') + (v.plan ? '；' + v.plan : ''); });
+    if (rec.length) o['人物動向'] = rec;
     if (s.dead) o['狀態'] = '已死亡';
     return o;
   }
