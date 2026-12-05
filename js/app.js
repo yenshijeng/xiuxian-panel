@@ -326,14 +326,19 @@
     if (c && c.pd) { c.data = c.pd; delete c.pd; c.st = 'ok'; }
     return s;
   }
+  function bgOn() { try { return localStorage.getItem('xx-bg') !== '0'; } catch (e) { return true; } }
+  function setBg(on) { try { localStorage.setItem('xx-bg', on ? '1' : '0'); } catch (e) {} document.body.classList.toggle('nobg', !on); }
+  setBg(bgOn());
   function openMenu() {
     modal('<h3>存檔與設定</h3>' +
       '<p><button class="btn" id="mExp">匯出存檔碼</button> <button class="btn" id="mCopy">複製</button> <button class="btn" id="mImp">匯入存檔碼</button></p>' +
       '<textarea id="mCode" rows="5" style="width:100%;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:6px" placeholder="存檔碼"></textarea>' +
       '<p class="small">存檔跟著這個對話。換新對話時可以用匯入接續。</p>' +
       '<p><label class="ck"><input type="checkbox" id="mArt"' + (S && S.opt && S.opt.art === false ? '' : ' checked') + '> 自動畫人物立繪與法器圖（免費生圖服務，忙線時會慢慢補）</label></p>' +
+      '<p><label class="ck"><input type="checkbox" id="mBg"' + (bgOn() ? ' checked' : '') + '> 劇情區底圖（覺得太花或手機太慢可以關掉）</label></p>' +
       '<p><button class="btn" id="mReset" style="border-color:var(--red);color:var(--red)">刪除這個對話的角色，重新創角</button></p>');
     $('mArt').onchange = function () { if (!S) return; S.opt.art = this.checked; save(); toast(this.checked ? '已開啟自動配圖' : '已關閉自動配圖'); };
+    $('mBg').onchange = function () { setBg(this.checked); toast(this.checked ? '已開啟底圖' : '已關閉底圖'); };
     $('mExp').onclick = function () { if (!S) return toast('沒有角色'); expCode(function (code) { $('mCode').value = code; $('mCode').select(); toast('存檔碼已產生，按「複製」帶走'); }); };
     $('mCopy').onclick = function () { copyBox($('mCode')); };
     $('mImp').onclick = function () {
