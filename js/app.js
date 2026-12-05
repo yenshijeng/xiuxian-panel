@@ -112,8 +112,17 @@
     return pic(src, name, 'fa');
   }
   function npcPic(name, v) { return XX.npcImg(name) || XX.img.src(v.img); }
+  /* DS 常混用半形標點：中文句子裡的 , ? ! : ; 轉成全形（只轉前後有中文的） */
+  var CJK = '[\u3400-\u9fff\u3000-\u303f\uff00-\uffef]';
+  var FW = { ',': '，', '?': '？', '!': '！', ':': '：', ';': '；' };
+  function fw(s) {
+    return String(s).replace(new RegExp('(' + CJK + ')\\s*([,?!:;])|([,?!:;])\\s*(?=' + CJK + ')', 'g'), function (m, a, p1, p2) {
+      return a ? a + FW[p1] : FW[p2];
+    });
+  }
   function renderBlocks(bl) {
     var h = '', btns = '';
+    bl = bl.map(function (b) { var c = {}; for (var k in b) c[k] = (k === 't' || k === 'h') ? fw(b[k]) : b[k]; return c; });
     bl.forEach(function (b) {
       if (b.k === 'st') h += '<div class="st">' + esc(b.t) + '</div>';
       else if (b.k === 'd') {
@@ -374,7 +383,8 @@
     var t = '【開局】我叫' + cc.name + '，' + cc.gender + '，' + o.age + '歲，出身：' + o.name + '。' +
       (o.race === '妖' ? '本相是' + cc.form + '，' : '') + '靈根' + cc.root.type + '（' + cc.root.grade + '品），體質：' + cc.body + '。' +
       (cc.look ? '外表：' + cc.look + '。' : '') + (cc.outfit ? '穿著：' + cc.outfit + '。' : '') +
-      '\n請從這個開局寫起：' + o.hook;
+      '\n請從這個開局寫起：' + o.hook +
+      '\n（隨身物品已在面板上，不要再給一次；本回合 xxs 必須包含 me 事件，用英文寫我的外貌與穿著。）';
     post({ t: 'fill', text: t, send: true, keep: true });
   }
 
