@@ -288,17 +288,56 @@
   });
 
   /* ---------- 選單：匯出、匯入、重建 ---------- */
+  /* 匯出：存檔碼不帶圖片（太長），但玩家立繪縮成小圖一起帶走，匯入後不必重畫 */
+  function expCode(cb) {
+    var c = S.player && S.player.img, d = c && c.data;
+    var done = function (pd) {
+      var o = JSON.parse(JSON.stringify(S));
+      if (pd && o.player.img) o.player.img.pd = pd;
+      cb(ST.exportCode(o));
+    };
+    if (!d) return done('');
+    var im = new Image();
+    im.onload = function () {
+      try {
+        var w = 192, h = Math.round(w * im.height / im.width), cv = document.createElement('canvas');
+        cv.width = w; cv.height = h; cv.getContext('2d').drawImage(im, 0, 0, w, h);
+        done(cv.toDataURL('image/jpeg', 0.75));
+      } catch (e) { done(''); }
+    };
+    im.onerror = function () { done(''); };
+    im.src = d;
+  }
+  /* 複製到剪貼簿：先用 Clipboard API，不行就選取文字框後 execCommand（手機也可用） */
+  function copyBox(ta) {
+    var v = ta.value; if (!v) return toast('還沒有存檔碼');
+    var ok = function () { toast('已複製存檔碼'); };
+    var old = function () {
+      try {
+        ta.removeAttribute('readonly'); ta.focus(); ta.select(); ta.setSelectionRange(0, v.length);
+        if (document.execCommand('copy')) ok(); else toast('無法自動複製，請長按文字框手動複製');
+      } catch (e) { toast('無法自動複製，請長按文字框手動複製'); }
+    };
+    try { if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(v).then(ok, old); return; } } catch (e) {}
+    old();
+  }
+  function impFix(s) {
+    var c = s.player && s.player.img;
+    if (c && c.pd) { c.data = c.pd; delete c.pd; c.st = 'ok'; }
+    return s;
+  }
   function openMenu() {
     modal('<h3>存檔與設定</h3>' +
-      '<p><button class="btn" id="mExp">匯出存檔碼</button> <button class="btn" id="mImp">匯入存檔碼</button></p>' +
+      '<p><button class="btn" id="mExp">匯出存檔碼</button> <button class="btn" id="mCopy">複製</button> <button class="btn" id="mImp">匯入存檔碼</button></p>' +
       '<textarea id="mCode" rows="5" style="width:100%;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:6px" placeholder="存檔碼"></textarea>' +
       '<p class="small">存檔跟著這個對話。換新對話時可以用匯入接續。</p>' +
-      '<p><label class="ck"><input type="checkbox" id="mArt"' + (S && S.opt && S.opt.art === false ? '' : ' checked') + '> 自動畫人物立繪與法器圖（Pollinations 免費服務，忙線時會慢慢補）</label></p>' +
+      '<p><label class="ck"><input type="checkbox" id="mArt"' + (S && S.opt && S.opt.art === false ? '' : ' checked') + '> 自動畫人物立繪與法器圖（免費生圖服務，忙線時會慢慢補）</label></p>' +
       '<p><button class="btn" id="mReset" style="border-color:var(--red);color:var(--red)">刪除這個對話的角色，重新創角</button></p>');
     $('mArt').onchange = function () { if (!S) return; S.opt.art = this.checked; save(); toast(this.checked ? '已開啟自動配圖' : '已關閉自動配圖'); };
-    $('mExp').onclick = function () { if (!S) return toast('沒有角色'); $('mCode').value = ST.exportCode(S); $('mCode').select(); };
+    $('mExp').onclick = function () { if (!S) return toast('沒有角色'); expCode(function (code) { $('mCode').value = code; $('mCode').select(); toast('存檔碼已產生，按「複製」帶走'); }); };
+    $('mCopy').onclick = function () { copyBox($('mCode')); };
     $('mImp').onclick = function () {
-      try { var s = ST.importCode($('mCode').value); if (!s || !s.player) throw 0; s.conv = conv; S = s; save(); render(); closeModal(); toast('已匯入：' + s.player.name); }
+      try { var s = ST.importCode($('mCode').value); if (!s || !s.player) throw 0; s = impFix(s); s.conv = conv; s.runSig = curRun; S = s; save(); render(); closeModal(); toast('已匯入：' + s.player.name); }
       catch (e) { toast('存檔碼無法讀取'); }
     };
     $('mReset').onclick = function () {
@@ -312,7 +351,7 @@
         (last ? '<p><button class="btn pri" id="nsLast">沿用最近的角色：' + esc(last.name) + '</button></p>' : '') +
         '<p><button class="btn" id="nsImp">匯入存檔碼</button> <button class="btn" id="nsNew">重新創角</button></p>');
       if (last) $('nsLast').onclick = function () {
-        ST.get('conv:' + last.conv).then(function (s) { if (!s) return toast('找不到最近的存檔'); s.conv = conv; S = s; save(); render(); closeModal(); toast('已沿用：' + s.player.name); });
+        ST.get('conv:' + last.conv).then(function (s) { if (!s) return toast('找不到最近的存檔'); s.conv = conv; s.runSig = curRun; S = s; save(); render(); closeModal(); toast('已沿用：' + s.player.name); });
       };
       $('nsImp').onclick = openMenu;
       $('nsNew').onclick = openCreate;
@@ -465,9 +504,10 @@
     modal('<div class="end"><h3>' + (d ? '身死道消' : '白日飛升') + '</h3>' +
       '<p>' + esc(S.player.name) + (d ? '，卒於' + esc(d.at) + '，享年 ' + d.age + ' 歲，境界' + esc(d.realm) + '。<br>' + esc(d.why) : '，於' + esc(E.timeLabel(S)) + '破界飛升。') + '</p>' +
       '<p class="small">這個角色的旅程到此為止。可以匯出存檔留念，或刪除角色後開一個新對話重新踏上仙途。</p>' +
-      '<div class="nav"><button class="btn" id="endExp">匯出存檔</button><button class="btn" data-a="min">回聊天</button><button class="btn pri" id="endNew">刪除角色，重新開始</button></div>' +
+      '<div class="nav"><button class="btn" id="endExp">匯出存檔</button><button class="btn" id="endCopy" hidden>複製</button><button class="btn" data-a="min">回聊天</button><button class="btn pri" id="endNew">刪除角色，重新開始</button></div>' +
       '<textarea id="endCode" rows="3" hidden style="width:100%;margin-top:8px;background:var(--bg);color:var(--ink);border:1px solid var(--line)"></textarea></div>');
-    $('endExp').onclick = function () { var t = $('endCode'); t.hidden = false; t.value = ST.exportCode(S); t.select(); };
+    $('endExp').onclick = function () { var t = $('endCode'); t.hidden = false; $('endCopy').hidden = false; expCode(function (code) { t.value = code; t.select(); }); };
+    $('endCopy').onclick = function () { copyBox($('endCode')); };
     $('endNew').onclick = function () {
       if (!confirm('刪除這個角色？建議另開新對話再創角。')) return;
       ST.del(key()); S = null; delete $('modal').dataset.lock; render(); arm(); openCreate();

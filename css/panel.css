@@ -84,7 +84,7 @@ h4 small{color:var(--dim);font-weight:400}
 .grid .none{grid-column:1/-1;color:var(--dim);font-size:13px}
 /* 浮層 */
 #modal{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;z-index:50}
-#modal[hidden],#tip[hidden],#toast[hidden],#busy[hidden]{display:none}
+#modal[hidden],#tip[hidden],#toast[hidden],#busy[hidden],.btn[hidden]{display:none}
 .m-box{position:relative;width:min(640px,94vw);max-height:88vh;overflow:auto;background:var(--pane);border:1px solid var(--gold);border-radius:12px;padding:18px 20px}
 .m-x{position:absolute;right:10px;top:8px;background:none;border:none;font-size:19px;color:var(--dim)}
 .m-box h3{margin:0 0 10px;color:var(--gold);font-family:var(--serif)}
