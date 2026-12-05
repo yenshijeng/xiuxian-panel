@@ -55,6 +55,7 @@ XX.engine = (function () {
     if (!s.world) s.world = { fired: [] };
     if (!s.world.news) s.world.news = [];
     if (!s.pending) s.pending = [];
+    if (!s.opt) s.opt = { art: true };
     if (s.dead === undefined) s.dead = false;
     return s;
   }
@@ -90,9 +91,9 @@ XX.engine = (function () {
       time: { year: XX.START.year, month: XX.START.month, day: 1, shi: XX.START.shi },
       place: '', stones: o.stones, rep: { zheng: 0, mo: 0 },
       arts: [],
-      items: o.items.map(function (it) { return { name: it[0], cat: it[1], n: 1, desc: it[2], from: '出身' }; }),
+      items: o.items.map(function (it) { return { name: it[0], cat: it[1], n: 1, desc: it[2], from: '出身', look: it[3] || '' }; }),
       npcs: {}, quests: [], lore: [], log: [],
-      world: { fired: [], news: [] }, pending: [], story: '', dead: false
+      world: { fired: [], news: [] }, pending: [], story: '', dead: false, opt: { art: true }
     };
     log(s, '以「' + o.name + '」的身分踏上仙途。');
     return s;
@@ -167,7 +168,7 @@ XX.engine = (function () {
     var n = Math.max(1, Math.min(10, parseInt(e.n, 10) || 1));
     var it = s.items.filter(function (x) { return x.name === name; })[0];
     if (it) { it.n += n; if (e.desc && !it.desc) it.desc = e.desc; }
-    else s.items.push({ name: name, cat: cat, n: n, desc: e.desc || '', from: e.from || '' });
+    else s.items.push({ name: name, cat: cat, n: n, desc: e.desc || '', from: e.from || '', look: e.look ? String(e.look).slice(0, 200) : '' });
     log(s, '得到' + name + (n > 1 ? '×' + n : '') + (e.from ? '（' + e.from + '）' : '') + '。');
     return name;
   }
@@ -236,6 +237,12 @@ XX.engine = (function () {
         case 'npc':
           var p = npc(s, e.name); if (!p) break;
           ['who', 'realm', 'where', 'desc'].forEach(function (k) { if (e[k]) p[k] = String(e[k]).slice(0, 60); });
+          if (e.look) p.look = String(e.look).slice(0, 240);
+          if (e.sex === '男' || e.sex === '女') p.sex = e.sex;
+          if (e.race === '人' || e.race === '妖' || e.race === '魔') p.race = e.race;
+          break;
+        case 'me':
+          if (e.look) { s.player.look_en = String(e.look).slice(0, 240); }
           break;
         case 'favor':
           var q = npc(s, e.name); if (!q) break;

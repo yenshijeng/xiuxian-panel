@@ -25,6 +25,17 @@
     if (!S) return;
     ST.set(key(), S); ST.set('last', { conv: conv, name: S.player.name, at: Date.now() });
     arm();
+    if (XX.img) XX.img.sync(S);
+  }
+  /* 配圖完成 → 存檔、重畫 */
+  XX.img.onDone(function (tag, ok) { if (!S) return; ST.set(key(), S); render(); renderStream(); updArt(); });
+  function updArt() { var n = XX.img.pending(); $('tArt').hidden = !n; $('tArt').textContent = '🎨 畫圖中 ' + n; }
+  setInterval(updArt, 3000);
+  /* 通用頭像：img/gen/{h|y|m}_{m|f}.webp（還沒放圖時自動退回名字首字） */
+  function generic(race, sex) { return 'img/gen/' + ({ '妖': 'y', '魔': 'm' }[race] || 'h') + '_' + (sex === '女' ? 'f' : 'm') + '.webp'; }
+  function pic(src, alt, cls) {
+    return '<span class="' + cls + '">' + esc(String(alt || '？').slice(0, 1)) +
+      (src ? '<img src="' + esc(src) + '" alt="" loading="lazy" onerror="this.remove()">' : '') + '</span>';
   }
   function arm() {
     if (!S) { post({ t: 'arm', off: true }); return; }
@@ -37,7 +48,7 @@
   function onConv(id, u) {
     conv = id; userCnt = u;
     ST.get(key()).then(function (s) {
-      if (s) { S = E.migrate(s); render(); arm(); checkEnd(); return; }
+      if (s) { S = E.migrate(s); render(); arm(); XX.img.sync(S); checkEnd(); return; }
       S = null; render(); arm();
       if (u === 0) openCreate(); else openNoSave();
     });
@@ -97,8 +108,8 @@
   /* ---------- 劇情串流 ---------- */
   function face(name) {
     var n = S && S.npcs[name];
-    if (n && n.avatar) return '<span class="fa" style="background-image:url(img/' + esc(n.avatar) + '.webp)"></span>';
-    return '<span class="fa">' + esc(String(name).slice(0, 1)) + '</span>';
+    var src = n ? (XX.img.src(n.img) || generic(n.race, n.sex)) : '';
+    return pic(src, name, 'fa');
   }
   function renderBlocks(bl) {
     var h = '', btns = '';
@@ -136,7 +147,7 @@
     if (!S) {
       ['tTime', 'tPlace', 'tStones', 'tLife'].forEach(function (id) { $(id).textContent = '—'; });
       $('tHint').textContent = '尚未建立角色'; $('meName').textContent = '—'; $('meSub').textContent = '';
-      $('meAvatar').textContent = '？'; $('meRealm').textContent = '—'; $('meXp').textContent = ''; $('meBar').style.width = '0';
+      $('meAvatar').innerHTML = '<span class="av-in">？</span>'; $('meRealm').textContent = '—'; $('meXp').textContent = ''; $('meBar').style.width = '0';
       $('meKv').innerHTML = ''; $('meArts').innerHTML = ''; $('meGear').innerHTML = ''; $('meLook').textContent = '';
       $('pendBox').hidden = true; $('npcs').innerHTML = ''; $('items').innerHTML = ''; $('quests').innerHTML = ''; $('itemTabs').innerHTML = '';
       return;
@@ -150,9 +161,8 @@
     $('tHint').textContent = nx ? '天下大勢｜' + nx.ev.name + '：還有 ' + nx.label : '';
     $('tHint').title = nx ? nx.ev.where + '：' + nx.ev.text : '';
 
-    var av = $('meAvatar');
-    if (p.avatar) { av.style.backgroundImage = 'url(img/' + p.avatar + '.webp)'; av.textContent = ''; }
-    else { av.style.backgroundImage = ''; av.textContent = p.name.slice(0, 1); }
+    var psrc = XX.img.src(p.img) || generic(p.race, p.gender);
+    $('meAvatar').outerHTML = '<div class="avatar" id="meAvatar" data-zoom="' + esc(XX.img.src(p.img)) + '">' + pic(psrc, p.name, 'av-in') + '</div>';
     $('meName').textContent = p.name;
     var o = XX.ORIGINS.filter(function (x) { return x.id === p.origin; })[0];
     $('meSub').textContent = p.gender + '・' + S.life.age + '歲・' + (o ? o.name : '');
@@ -195,7 +205,8 @@
       return '<details class="npc" style="border-left-color:' + c + '"><summary>' + face(n) +
         '<span class="nm"><b>' + esc(n) + '</b><small>' + esc([v.who, v.realm].filter(Boolean).join('・')) + '</small></span>' +
         '<span class="fv" style="color:' + c + '">' + esc(v.rel || '陌生') + ' ' + (v.favor | 0) + '</span></summary>' +
-        '<div class="bd">' + esc(v.desc || '') + (v.where ? '<br>📍 ' + esc(v.where) : '') + '</div></details>';
+        '<div class="bd">' + (XX.img.src(v.img) ? '<img class="npc-pic" src="' + esc(XX.img.src(v.img)) + '" data-zoom="' + esc(XX.img.src(v.img)) + '" alt="">' : '') +
+        esc(v.desc || '') + (v.where ? '<br>📍 ' + esc(v.where) : '') + '</div></details>';
     }).join('') : '<p class="small">還沒有認識的人。</p>';
 
     $('itemTabs').innerHTML = XX.ITEM_CATS.map(function (c) {
@@ -204,7 +215,8 @@
     }).join('');
     var its = S.items.filter(function (i) { return i.cat === itemTab; });
     $('items').innerHTML = its.length ? its.map(function (i) {
-      return '<div class="cell" data-tip="' + esc(i.name + '：' + (i.desc || '') + (i.from ? '（' + i.from + '）' : '')) + '">' + esc(i.name) + (i.n > 1 ? '<i>×' + i.n + '</i>' : '') + '</div>';
+      var isrc = XX.img.src(i.img);
+      return '<div class="cell' + (isrc ? ' has-img' : '') + '"' + (isrc ? ' style="background-image:url(' + esc(isrc) + ')" data-zoom="' + esc(isrc) + '"' : '') + ' data-tip="' + esc(i.name + '：' + (i.desc || '') + (i.from ? '（' + i.from + '）' : '')) + '"><b>' + esc(i.name) + '</b>' + (i.n > 1 ? '<i>×' + i.n + '</i>' : '') + '</div>';
     }).join('') : '<div class="none">空</div>';
 
     var qs = S.quests.filter(function (q) { return !q.done; });
@@ -235,6 +247,8 @@
   function toast(s) { var t = $('toast'); t.textContent = s; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(function () { t.hidden = true; }, 3200); }
 
   document.addEventListener('click', function (e) {
+    var z = e.target.closest('[data-zoom]');
+    if (z && z.dataset.zoom) { modal('<img src="' + esc(z.dataset.zoom) + '" alt="" style="width:100%;border-radius:8px">'); return; }
     var c = e.target.closest('[data-codex]');
     if (c && XX.CODEX[c.dataset.codex]) { var x = XX.CODEX[c.dataset.codex]; modal('<h3>' + x.title + '</h3>' + x.html); return; }
     var a = e.target.closest('[data-a]'); if (!a) return;
@@ -260,7 +274,9 @@
       '<p><button class="btn" id="mExp">匯出存檔碼</button> <button class="btn" id="mImp">匯入存檔碼</button></p>' +
       '<textarea id="mCode" rows="5" style="width:100%;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:6px" placeholder="存檔碼"></textarea>' +
       '<p class="small">存檔跟著這個對話。換新對話時可以用匯入接續。</p>' +
+      '<p><label class="ck"><input type="checkbox" id="mArt"' + (S && S.opt && S.opt.art === false ? '' : ' checked') + '> 自動畫人物立繪與法器圖（Pollinations 免費服務，忙線時會慢慢補）</label></p>' +
       '<p><button class="btn" id="mReset" style="border-color:var(--red);color:var(--red)">刪除這個對話的角色，重新創角</button></p>');
+    $('mArt').onchange = function () { if (!S) return; S.opt.art = this.checked; save(); toast(this.checked ? '已開啟自動配圖' : '已關閉自動配圖'); };
     $('mExp').onclick = function () { if (!S) return toast('沒有角色'); $('mCode').value = ST.exportCode(S); $('mCode').select(); };
     $('mImp').onclick = function () {
       try { var s = ST.importCode($('mCode').value); if (!s || !s.player) throw 0; s.conv = conv; S = s; save(); render(); closeModal(); toast('已匯入：' + s.player.name); }
@@ -453,8 +469,8 @@
         ] });
         setBusy(false); renderStream();
         demoN++;
-        var ev = demoN === 1 ? [{ type: 'go', place: '青嵐坊市' }, { type: 'npc', name: '沈綰', who: '坊市符籙攤主', realm: '練氣七層', where: '青嵐坊市', desc: '笑起來眼角有顆淚痣' }, { type: 'favor', name: '沈綰', n: 3 }, { type: 'rel', name: '沈綰', rel: '相識' }, { type: 'item', name: '聚氣丹', cat: '丹藥', n: 2, desc: '一品丹藥，助長修為', from: '沈綰' }, { type: 'stones', n: -10, why: '買符籙' }]
-          : demoN === 2 ? [{ type: 'item', name: '青鋒劍', cat: '法器', n: 1, desc: '一品法劍', from: '坊市' }, { type: 'art', name: '青木長生訣', grade: '玄', kind: '主修', desc: '木屬性功法，綿長溫和' }, { type: 'quest', name: '查出跟蹤者', stage: '起', note: '有人從坊市一路跟著你' }, { type: 'time', add: '2時辰' }]
+        var ev = demoN === 1 ? [{ type: 'go', place: '青嵐坊市' }, { type: 'me', look: 'lean young man, short black hair tied up, faint scar between brows, faded blue cotton robe' }, { type: 'npc', name: '沈綰', who: '坊市符籙攤主', realm: '練氣七層', where: '青嵐坊市', desc: '笑起來眼角有顆淚痣', sex: '女', look: 'young woman in her early twenties, long black hair with a wooden hairpin, light blue cross-collar robe, tear mole under eye' }, { type: 'favor', name: '沈綰', n: 3 }, { type: 'rel', name: '沈綰', rel: '相識' }, { type: 'item', name: '聚氣丹', cat: '丹藥', n: 2, desc: '一品丹藥，助長修為', from: '沈綰' }, { type: 'stones', n: -10, why: '買符籙' }]
+          : demoN === 2 ? [{ type: 'item', name: '青鋒劍', cat: '法器', n: 1, desc: '一品法劍', from: '坊市', look: 'slender jade-green straight sword with faint glowing runes' }, { type: 'art', name: '青木長生訣', grade: '玄', kind: '主修', desc: '木屬性功法，綿長溫和' }, { type: 'quest', name: '查出跟蹤者', stage: '起', note: '有人從坊市一路跟著你' }, { type: 'time', add: '2時辰' }]
           : [{ type: 'xp', n: 3, why: '頓悟' }, { type: 'hurt', lv: '輕傷', why: '與人交手' }];
         onEvents({ id: 'demo' + demoN, text: JSON.stringify({ protocol: 'xiuxian/v1', events: ev }) });
       }, 900);

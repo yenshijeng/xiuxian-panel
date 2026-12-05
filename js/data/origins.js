@@ -3,7 +3,7 @@ window.XX = window.XX || {};
 XX.ORIGINS = [
   {
     id: 'clan', name: '沒落世家子', icon: '🏚', age: 18, race: '人', realm: 1, stage: 2, stones: 20,
-    items: [['祖傳殘劍', '法器', '劍身斷了一截，據說斬過魔'], ['家譜', '雜物', '記載著家族往日的榮光']],
+    items: [['祖傳殘劍', '法器', '劍身斷了一截，據說斬過魔', 'ancient broken straight sword, blade snapped in half, dark iron with faded seal runes'], ['家譜', '雜物', '記載著家族往日的榮光']],
     hook: '債主帶人上門，要強奪祖產。',
     pitch: '祖上也曾風光，如今只剩祖宅和一屁股債。'
   },
@@ -15,7 +15,7 @@ XX.ORIGINS = [
   },
   {
     id: 'rogue', name: '散修', icon: '🎒', age: 22, race: '人', realm: 1, stage: 4, stones: 40,
-    items: [['來歷不明的殘器', '法器', '坊市撿漏買來，偶爾會自己發熱']],
+    items: [['來歷不明的殘器', '法器', '坊市撿漏買來，偶爾會自己發熱', 'cracked bronze fragment of an unknown artifact, faint red glow from within']],
     hook: '你在坊市撿漏，轉身就發現有人在跟蹤你。',
     pitch: '無門無派，一切靠自己。'
   },

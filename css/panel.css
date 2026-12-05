@@ -142,3 +142,16 @@ h4 small{color:var(--dim);font-weight:400}
 .m-box .inrow input{flex:1;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:6px 8px;font:inherit}
 .end{text-align:center}.end h3{font-size:26px;letter-spacing:6px}
 .ck input{width:auto !important;margin:0 6px 0 0;vertical-align:middle}
+
+/* M3-1 配圖 */
+.fa,.av-in{position:relative;overflow:hidden}
+.fa img,.av-in img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 15%}
+.avatar{padding:0;overflow:hidden;cursor:zoom-in}
+.av-in{display:flex;align-items:center;justify-content:center;width:100%;height:100%}
+.npc-pic{float:left;width:72px;height:108px;object-fit:cover;object-position:50% 15%;border-radius:6px;margin:0 8px 4px 0;cursor:zoom-in}
+.npc .bd{padding-left:10px}
+.npc .bd::after{content:"";display:block;clear:both}
+.cell.has-img{background-size:cover;background-position:center;justify-content:flex-end;cursor:zoom-in}
+.cell.has-img b{background:rgba(0,0,0,.65);width:100%;font-weight:400}
+.cell b{font-weight:400}
+#tArt{color:var(--jade);font-size:12px}
