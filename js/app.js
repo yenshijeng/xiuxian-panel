@@ -391,7 +391,7 @@
     } else if (cc.step === 3) {
       h += '<div class="fld"><label>外表（一句話）</label><input id="ccLook" maxlength="40" value="' + esc(cc.look) + '" placeholder="例如：清瘦，眉間有一道淺疤"></div>' +
         '<div class="fld"><label>服裝（一句話）</label><input id="ccOutfit" maxlength="40" value="' + esc(cc.outfit) + '" placeholder="例如：洗到發白的青布長衫"></div>' +
-        '<p class="small">頭像庫在之後的版本開放，目前先用名字首字。</p>';
+        '<p class="small">開局後會依外表與服裝自動畫出你的立繪。</p>';
     } else {
       var o2 = org();
       h += '<table><tr><th>出身</th><td>' + o2.name + '</td></tr><tr><th>名字</th><td>' + esc(cc.name) + '（' + cc.gender + '，' + o2.age + '歲）</td></tr>' +

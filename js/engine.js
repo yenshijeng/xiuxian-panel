@@ -231,6 +231,12 @@ XX.engine = (function () {
           else if (HURT.indexOf(lv) >= 0) { s.hurt = lv; notes.push('傷勢：' + lv); log(s, '傷勢：' + lv + (e.why ? '（' + e.why + '）' : '')); }
           break;
         case 'item':
+          /* 保險：AI 把功法秘笈寫成物品時，改當功法收下 */
+          var bk = String(e.name || '').replace(/[《》]/g, '');
+          if (e.cat !== '丹藥' && e.cat !== '法器' && bk && (/^《.+》$/.test(String(e.name)) || /(訣|經|心法|功|劍譜|拳譜|秘籍|秘笈|真解)$/.test(bk))) {
+            if (!s.arts.some(function (a) { return a.name === bk; })) s.pending.push({ kind: 'art', e: { type: 'art', name: bk, grade: '黃', kind: /術$/.test(bk) ? '術法' : '主修', desc: e.desc || '', from: e.from } });
+            break;
+          }
           if (e.cat === '法器') s.pending.push({ kind: 'item', e: e });
           else { var nm = addItem(s, e); if (nm) notes.push('得到' + nm); }
           break;
@@ -242,6 +248,7 @@ XX.engine = (function () {
           notes.push('用掉' + e.name); log(s, '用掉' + e.name + (u > 1 ? '×' + u : '') + '。');
           break;
         case 'art':
+          if (e.name) e.name = String(e.name).replace(/[《》]/g, '');
           if (e.name && !s.arts.some(function (a) { return a.name === e.name; })) s.pending.push({ kind: 'art', e: e });
           break;
         case 'npc':
