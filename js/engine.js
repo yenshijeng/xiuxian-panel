@@ -1,7 +1,8 @@
-/* 數值引擎（M2：建檔、顯示用計算、送給 AI 的精簡狀態；事件處理在 M3） */
+/* 數值引擎（M3：事件套用、修煉、閉關、突破、死亡） */
 window.XX = window.XX || {};
 XX.engine = (function () {
-  function realm(s) { return XX.REALMS[s.cult.realm] || XX.REALMS[0]; }
+  var R = function () { return XX.REALMS; };
+  function realm(s) { return R()[s.cult.realm] || R()[0]; }
 
   function realmLabel(s) {
     var r = realm(s), st = s.cult.stage;
@@ -9,28 +10,53 @@ XX.engine = (function () {
     if (r.id === 1) return '練氣' + XX.NUM[st + 1] + '層';
     return r.name + XX.STAGE_NAMES[st];
   }
+  function realmName(i, st) {
+    var r = R()[i]; if (!r) return '';
+    if (!r.stages) return r.name;
+    if (r.id === 1) return '練氣' + XX.NUM[(st || 0) + 1] + '層';
+    return r.name + XX.STAGE_NAMES[st || 0];
+  }
 
-  /* 目前小階所需修為：境界基數 × 小階序號 */
+  /* 目前小階所需修為：境界基數 × 小階序號；凡人引氣入體固定 10 */
   function xpNeed(s) {
     var r = realm(s);
+    if (r.id === 0) return XX.MORTAL_NEED;
     if (!r.stages) return 0;
     return r.base * (s.cult.stage + 1);
   }
   function xpPct(s) { var n = xpNeed(s); return n ? Math.min(100, Math.floor(s.cult.xp / n * 100)) : 0; }
   function lifeLeft(s) { return Math.max(0, s.life.max - s.life.age); }
+  function isLastStage(s) { var r = realm(s); return r.id === 0 || s.cult.stage >= r.stages - 1; }
+  function atBottleneck(s) { return s.cult.realm < 8 && isLastStage(s) && s.cult.xp >= xpNeed(s); }
+  function rootMul(s) {
+    var g = XX.ROOT_GRADES.filter(function (x) { return x.g === s.player.root.grade; })[0];
+    return g ? g.mul : 1;
+  }
+  /* 每年修為＝基礎 × 靈根倍率 × 境界倍率 × 環境 */
+  function yearRate(s) { return XX.XP_PER_YEAR * rootMul(s) * (XX.REALM_RATE[s.cult.realm] || 1) * (s.env || 1); }
 
   function timeLabel(s) {
     return XX.ERA + s.time.year + '年・' + XX.NUM[s.time.month] + '月・' + s.time.shi + '時';
   }
+  function stamp(s) { return XX.ERA + s.time.year + '年' + XX.NUM[s.time.month] + '月'; }
+  function log(s, text) { s.log.push({ t: stamp(s), s: text }); if (s.log.length > 200) s.log = s.log.slice(-200); }
 
   function nextEvent(s) {
-    var fired = (s.world && s.world.fired) || [];
-    var now = s.time.year * 12 + s.time.month;
+    var fired = s.world.fired, now = s.time.year * 12 + s.time.month;
     var list = XX.TIMELINE.filter(function (e) { return fired.indexOf(e.id) < 0 && e.y * 12 + e.m >= now; })
       .sort(function (a, b) { return (a.y * 12 + a.m) - (b.y * 12 + b.m); });
     if (!list.length) return null;
     var e = list[0], d = e.y * 12 + e.m - now;
     return { ev: e, months: d, label: d >= 12 ? Math.floor(d / 12) + ' 年' : d > 0 ? d + ' 個月' : '本月' };
+  }
+
+  function migrate(s) {
+    if (!s.time.day) s.time.day = 1;
+    if (!s.world) s.world = { fired: [] };
+    if (!s.world.news) s.world.news = [];
+    if (!s.pending) s.pending = [];
+    if (s.dead === undefined) s.dead = false;
+    return s;
   }
 
   function rollRoot() {
@@ -47,11 +73,10 @@ XX.engine = (function () {
     return { type: types.join(''), grade: g.g };
   }
 
-  /* c = { origin, name, gender, root, body, form, look, outfit, avatar } */
   function create(c, conv) {
     var o = XX.ORIGINS.filter(function (x) { return x.id === c.origin; })[0] || XX.ORIGINS[0];
-    var r = XX.REALMS[o.realm];
-    return {
+    var r = R()[o.realm];
+    var s = {
       ver: 1, conv: conv || '', created: Date.now(),
       player: {
         name: c.name, gender: c.gender, origin: o.id, avatar: c.avatar || '',
@@ -62,42 +87,276 @@ XX.engine = (function () {
       cult: { realm: o.realm, stage: o.stage, xp: 0 },
       life: { age: o.age, max: r.life },
       hurt: '無',
-      time: { year: XX.START.year, month: XX.START.month, shi: XX.START.shi },
-      place: '',
-      stones: o.stones,
-      rep: { zheng: 0, mo: 0 },
+      time: { year: XX.START.year, month: XX.START.month, day: 1, shi: XX.START.shi },
+      place: '', stones: o.stones, rep: { zheng: 0, mo: 0 },
       arts: [],
       items: o.items.map(function (it) { return { name: it[0], cat: it[1], n: 1, desc: it[2], from: '出身' }; }),
-      npcs: {},
-      quests: [],
-      lore: [],
-      log: [{ t: XX.ERA + XX.START.year + '年' + XX.NUM[XX.START.month] + '月', s: '以「' + o.name + '」的身分踏上仙途。' }],
-      world: { fired: [] },
-      story: '',
-      dead: false
+      npcs: {}, quests: [], lore: [], log: [],
+      world: { fired: [], news: [] }, pending: [], story: '', dead: false
     };
+    log(s, '以「' + o.name + '」的身分踏上仙途。');
+    return s;
   }
 
-  /* 送給 AI 的精簡狀態（M1 規格 5-1） */
+  /* ---------- 死亡 ---------- */
+  function die(s, why) {
+    if (s.dead) return;
+    s.dead = { why: why, at: timeLabel(s), realm: realmLabel(s), age: s.life.age };
+    s.hurt = '死亡';
+    log(s, '身死道消：' + why);
+  }
+  function checkLife(s) { if (!s.dead && s.life.age >= s.life.max) die(s, '壽元耗盡，坐化於' + (s.place || '某處')); }
+
+  /* ---------- 時間 ---------- */
+  function fireTimeline(s, fromAbs, toAbs) {
+    var out = [];
+    XX.TIMELINE.forEach(function (e) {
+      var a = e.y * 12 + e.m;
+      if (s.world.fired.indexOf(e.id) < 0 && a > fromAbs && a <= toAbs) {
+        s.world.fired.push(e.id); out.push(e);
+        log(s, '天下大勢：' + e.name + '（' + e.where + '）');
+      }
+    });
+    return out;
+  }
+  /* 推進時間；回傳期間觸發的年表事件 */
+  function advance(s, unit, n) {
+    var t = s.time, before = t.year * 12 + t.month, years0 = t.year;
+    if (unit === 'shi') {
+      var i = XX.SHICHEN.indexOf(t.shi) + n;
+      t.day += Math.floor(i / 12); t.shi = XX.SHICHEN[((i % 12) + 12) % 12];
+    } else if (unit === 'day') t.day += n;
+    else if (unit === 'month') t.month += n;
+    else if (unit === 'year') t.year += n;
+    while (t.day > 30) { t.day -= 30; t.month++; }
+    while (t.month > 12) { t.month -= 12; t.year++; }
+    s.life.age += t.year - years0;
+    var fired = fireTimeline(s, before, t.year * 12 + t.month);
+    if (fired.length) fired.forEach(function (e) { s.world.news.push(e.name + '（' + e.where + '）：' + e.text); });
+    checkLife(s);
+    return fired;
+  }
+  function parseTime(str) {
+    var m = String(str || '').match(/(\d+)\s*(個)?\s*(時辰|日|天|月|年)/);
+    if (!m) return null;
+    var n = Math.max(1, parseInt(m[1], 10)), u = m[3];
+    if (u === '時辰') return ['shi', Math.min(n, 24)];
+    if (u === '日' || u === '天') return ['day', Math.min(n, 360)];
+    if (u === '月') return ['month', Math.min(n, 12)];
+    return ['month', 12]; /* 超過一年要走閉關 */
+  }
+
+  /* ---------- 修為 ---------- */
+  function addXp(s, n) {
+    var ups = [];
+    s.cult.xp = Math.max(0, Math.round((s.cult.xp + n) * 10) / 10);
+    while (s.cult.xp >= xpNeed(s) && !isLastStage(s)) {
+      s.cult.xp = Math.round((s.cult.xp - xpNeed(s)) * 10) / 10;
+      s.cult.stage++;
+      ups.push(realmLabel(s));
+    }
+    if (isLastStage(s) && s.cult.xp > xpNeed(s)) s.cult.xp = xpNeed(s);
+    ups.forEach(function (u) { log(s, '修為精進，晉升' + u + '。'); });
+    return ups;
+  }
+
+  /* ---------- 物品、人物 ---------- */
+  function addItem(s, e) {
+    var name = String(e.name || '').trim(); if (!name) return null;
+    var cat = XX.ITEM_CATS.indexOf(e.cat) >= 0 ? e.cat : '雜物';
+    var n = Math.max(1, Math.min(10, parseInt(e.n, 10) || 1));
+    var it = s.items.filter(function (x) { return x.name === name; })[0];
+    if (it) { it.n += n; if (e.desc && !it.desc) it.desc = e.desc; }
+    else s.items.push({ name: name, cat: cat, n: n, desc: e.desc || '', from: e.from || '' });
+    log(s, '得到' + name + (n > 1 ? '×' + n : '') + (e.from ? '（' + e.from + '）' : '') + '。');
+    return name;
+  }
+  function addArt(s, e) {
+    var name = String(e.name || '').trim(); if (!name) return null;
+    if (s.arts.some(function (a) { return a.name === name; })) return null;
+    s.arts.push({ name: name, grade: e.grade || '黃', kind: e.kind || '術法', desc: e.desc || '' });
+    log(s, '習得' + (e.grade || '黃') + '階' + (e.kind || '術法') + '《' + name + '》。');
+    return name;
+  }
+  function npc(s, name) {
+    name = String(name || '').trim(); if (!name || name === s.player.name) return null;
+    if (!s.npcs[name]) { s.npcs[name] = { who: '', realm: '', where: '', favor: 0, rel: '陌生', avatar: '', desc: '', met: stamp(s) }; log(s, '結識' + name + '。'); }
+    return s.npcs[name];
+  }
+  function clamp(v, lo, hi) { v = Number(v) || 0; return Math.max(lo, Math.min(hi, v)); }
+
+  /* ---------- 事件套用 ---------- */
+  var HURT = ['無', '輕傷', '重傷', '瀕死'];
+  function apply(s, events) {
+    migrate(s);
+    var notes = [], skipped = 0;
+    (events || []).forEach(function (e) {
+      if (!e || !e.type || s.dead) return;
+      var cap = XX.STONE_CAP[s.cult.realm] || 50;
+      switch (e.type) {
+        case 'go':
+          if (e.place) { s.place = String(e.place).slice(0, 30); notes.push('📍' + s.place); }
+          break;
+        case 'time':
+          var tp = parseTime(e.add); if (tp) advance(s, tp[0], tp[1]);
+          break;
+        case 'stones':
+          var n = Math.round(clamp(e.n, -cap, cap));
+          if (n < 0 && s.stones + n < 0) n = -s.stones;
+          s.stones += n; if (n) { notes.push('靈石' + (n > 0 ? '+' : '') + n); log(s, '靈石' + (n > 0 ? '+' : '') + n + (e.why ? '（' + e.why + '）' : '')); }
+          break;
+        case 'xp':
+          var x = clamp(e.n, 0, Math.ceil(xpNeed(s) / 2));
+          if (x) { var ups = addXp(s, x); notes.push('修為+' + x + (ups.length ? '，晉升' + ups[ups.length - 1] : '')); }
+          break;
+        case 'life':
+          var lc = Math.ceil((realm(s).life || 80) * 0.25), l = Math.round(clamp(e.n, -lc, lc));
+          s.life.max += l; if (l) { notes.push('壽元' + (l > 0 ? '+' : '') + l); log(s, '壽元' + (l > 0 ? '+' : '') + l + (e.why ? '（' + e.why + '）' : '')); }
+          checkLife(s);
+          break;
+        case 'hurt':
+          var lv = String(e.lv || '');
+          if (lv === '死亡' || (s.hurt === '瀕死' && (lv === '重傷' || lv === '瀕死'))) die(s, e.why || '傷重不治');
+          else if (HURT.indexOf(lv) >= 0) { s.hurt = lv; notes.push('傷勢：' + lv); log(s, '傷勢：' + lv + (e.why ? '（' + e.why + '）' : '')); }
+          break;
+        case 'item':
+          if (e.cat === '法器') s.pending.push({ kind: 'item', e: e });
+          else { var nm = addItem(s, e); if (nm) notes.push('得到' + nm); }
+          break;
+        case 'use':
+          var it = s.items.filter(function (i) { return i.name === e.name; })[0];
+          if (!it) { log(s, '（帳上沒有' + e.name + '，略過）'); break; }
+          var u = Math.max(1, parseInt(e.n, 10) || 1); it.n -= u;
+          if (it.n <= 0) s.items.splice(s.items.indexOf(it), 1);
+          notes.push('用掉' + e.name); log(s, '用掉' + e.name + (u > 1 ? '×' + u : '') + '。');
+          break;
+        case 'art':
+          if (e.name && !s.arts.some(function (a) { return a.name === e.name; })) s.pending.push({ kind: 'art', e: e });
+          break;
+        case 'npc':
+          var p = npc(s, e.name); if (!p) break;
+          ['who', 'realm', 'where', 'desc'].forEach(function (k) { if (e[k]) p[k] = String(e[k]).slice(0, 60); });
+          break;
+        case 'favor':
+          var q = npc(s, e.name); if (!q) break;
+          var f = Math.round(clamp(e.n, -10, 10)); q.favor = clamp(q.favor + f, -100, 100);
+          if (f) notes.push(e.name + '好感' + (f > 0 ? '+' : '') + f);
+          break;
+        case 'rel':
+          var r2 = npc(s, e.name); if (!r2 || !XX.REL[e.rel]) break;
+          if (r2.rel !== e.rel) { r2.rel = e.rel; notes.push(e.name + '：' + e.rel); log(s, '與' + e.name + '的關係變為「' + e.rel + '」。'); }
+          break;
+        case 'rep':
+          var rv = Math.round(clamp(e.n, -10, 10)), side = e.side === '魔' ? 'mo' : 'zheng';
+          s.rep[side] += rv; if (rv) notes.push((side === 'mo' ? '魔道' : '正道') + '聲望' + (rv > 0 ? '+' : '') + rv);
+          break;
+        case 'quest':
+          if (!e.name) break;
+          var qq = s.quests.filter(function (x) { return x.name === e.name; })[0];
+          if (!qq) { qq = { name: String(e.name).slice(0, 30), stage: '', note: '', done: false }; s.quests.push(qq); log(s, '新任務：' + qq.name); }
+          if (e.stage) qq.stage = String(e.stage).slice(0, 30);
+          if (e.note) qq.note = String(e.note).slice(0, 120);
+          if (e.done && !qq.done) { qq.done = true; log(s, '完成任務：' + qq.name); notes.push('完成：' + qq.name); }
+          break;
+        case 'lore':
+          if (!e.name) break;
+          var lo = s.lore.filter(function (x) { return x.name === e.name; })[0];
+          if (lo) lo.text = e.text || lo.text; else s.lore.push({ name: String(e.name).slice(0, 30), text: String(e.text || '').slice(0, 200) });
+          break;
+        default: skipped++; log(s, '（不認識的事件 ' + e.type + '，略過）');
+      }
+    });
+    var msg = notes.slice(0, 4).join('、');
+    if (s.pending.length) msg += (msg ? '；' : '') + '有 ' + s.pending.length + ' 樣東西待收下';
+    if (s.dead) msg = '身死道消';
+    return { msg: msg, skipped: skipped };
+  }
+
+  function resolvePending(s, idx, accept) {
+    var p = s.pending[idx]; if (!p) return;
+    s.pending.splice(idx, 1);
+    if (!accept) { log(s, '沒有收下' + (p.e.name || '') + '。'); return; }
+    if (p.kind === 'item') addItem(s, p.e); else addArt(s, p.e);
+  }
+
+  /* ---------- 修煉、閉關、突破 ---------- */
+  function healSteps(s, k) { var i = HURT.indexOf(s.hurt); if (i > 0) s.hurt = HURT[Math.max(0, i - k)]; }
+
+  function canCultivate(s) {
+    if (s.cult.realm === 0 && !s.arts.length) return '凡人要先得到一部修煉功法，才能引氣入體。';
+    if (s.hurt === '瀕死') return '傷勢瀕死，無法運功。';
+    return '';
+  }
+
+  function train(s, days) {
+    var before = realmLabel(s), gain = Math.round(yearRate(s) * days / 360 * 10) / 10;
+    var ups = addXp(s, gain);
+    advance(s, 'day', days);
+    if (days >= 30) healSteps(s, Math.floor(days / 30));
+    var bn = atBottleneck(s);
+    log(s, '打坐修煉' + days + '日，修為+' + gain + '。');
+    return { gain: gain, ups: ups, bottleneck: bn, before: before };
+  }
+
+  /* 閉關最多到壽元剩 5 年 */
+  function maxSeclude(s) { return Math.max(0, lifeLeft(s) - 5); }
+  function seclude(s, years) {
+    years = Math.max(1, Math.min(years, maxSeclude(s)));
+    var before = realmLabel(s), rate = yearRate(s), wasted = 0, gain = 0;
+    for (var y = 0; y < years; y++) {
+      if (atBottleneck(s)) { wasted++; continue; }
+      addXp(s, rate); gain += rate;
+    }
+    healSteps(s, years);
+    var fired = advance(s, 'year', years);
+    s.world.news = []; /* 閉關期間的大事直接寫進閉關訊息 */
+    log(s, '閉關' + years + '年，出關時' + realmLabel(s) + '。');
+    return { years: years, before: before, after: realmLabel(s), gain: Math.round(gain), wasted: wasted, fired: fired, bottleneck: atBottleneck(s) };
+  }
+
+  function breakRate(s, pills) {
+    var target = s.cult.realm + 1;
+    var base = XX.BREAK_BASE[target] || 3;
+    var g = { '天': 20, '異': 15, '上': 8, '中': 0, '下': -8 }[s.player.root.grade] || 0;
+    var h = { '無': 0, '輕傷': -10, '重傷': -25 }[s.hurt] || 0;
+    return Math.max(1, Math.min(95, base + g + h + (pills || 0) * 10));
+  }
+  function breakthrough(s, pillNames) {
+    var target = s.cult.realm + 1, tname = R()[target].name;
+    (pillNames || []).forEach(function (n) {
+      var it = s.items.filter(function (i) { return i.name === n; })[0];
+      if (it) { it.n--; if (it.n <= 0) s.items.splice(s.items.indexOf(it), 1); log(s, '服下' + n + '。'); }
+    });
+    var rate = breakRate(s, (pillNames || []).length), ok = Math.random() * 100 < rate, hurt = false;
+    advance(s, 'month', 1);
+    if (s.dead) return { ok: false, target: tname, rate: rate, hurt: false };
+    if (ok) {
+      s.cult.realm = target; s.cult.stage = 0; s.cult.xp = 0;
+      s.life.max = Math.max(s.life.max, R()[target].life);
+      log(s, '突破成功，踏入' + realmLabel(s) + '！');
+      if (target === 8) s.ascended = true;
+    } else {
+      s.cult.xp = Math.max(0, Math.round((s.cult.xp - xpNeed(s) * 0.3) * 10) / 10);
+      if (Math.random() < 0.5) { var i = HURT.indexOf(s.hurt); s.hurt = HURT[Math.min(3, i + 1)]; hurt = true; }
+      log(s, '衝擊' + tname + '失敗' + (hurt ? '，反噬受傷（' + s.hurt + '）' : '') + '。');
+    }
+    return { ok: ok, target: tname, rate: rate, hurt: hurt };
+  }
+
+  /* ---------- 送給 AI ---------- */
   function compact(s) {
     var p = s.player;
-    var me = p.name + '/' + p.gender + '/' + s.life.age + '歲/' + (p.race === '妖' ? p.form + '妖' : p.race + '族');
-    var with_ = Object.keys(s.npcs).filter(function (n) { return s.npcs[n].with; });
     var o = {
-      '我': me,
-      '境界': realmLabel(s) + (xpNeed(s) ? ' ' + xpPct(s) + '%' : ''),
+      '我': p.name + '/' + p.gender + '/' + s.life.age + '歲/' + (p.race === '妖' ? p.form + '妖' : p.race + '族'),
+      '境界': realmLabel(s) + (xpNeed(s) ? ' ' + xpPct(s) + '%' : '') + (atBottleneck(s) ? '（瓶頸）' : ''),
       '靈根': p.root.type + '（' + p.root.grade + '）',
       '壽元': lifeLeft(s) + '/' + s.life.max,
-      '傷': s.hurt,
-      '地點': s.place || '未定',
-      '時間': timeLabel(s),
-      '靈石': s.stones
+      '傷': s.hurt, '地點': s.place || '未定', '時間': timeLabel(s), '靈石': s.stones
     };
-    if (with_.length) o['同行'] = with_;
+    if (s.world.news && s.world.news.length) o['近來天下事'] = s.world.news.slice(0, 3);
+    if (s.dead) o['狀態'] = '已死亡';
     return o;
   }
-
-  /* 被提到才附的資料池（loader 的 loreAdd 用） */
   function pool(s) {
     var out = [];
     Object.keys(s.npcs).forEach(function (n) {
@@ -113,21 +372,11 @@ XX.engine = (function () {
     return out;
   }
 
-  /* M3 才實作；M2 只記下收到的事件 */
-  function apply(s, events) {
-    var n = 0;
-    (events || []).forEach(function (e) {
-      if (!e || !e.type) return;
-      n++;
-      s.log.push({ t: XX.ERA + s.time.year + '年', s: '（M3 處理）收到事件 ' + e.type });
-    });
-    if (s.log.length > 200) s.log = s.log.slice(-200);
-    return { count: n, msg: n ? '收到 ' + n + ' 個事件（M3 才會套用）' : '' };
-  }
-
   return {
-    realm: realm, realmLabel: realmLabel, xpNeed: xpNeed, xpPct: xpPct, lifeLeft: lifeLeft,
-    timeLabel: timeLabel, nextEvent: nextEvent, rollRoot: rollRoot, create: create,
-    compact: compact, pool: pool, apply: apply
+    realm: realm, realmLabel: realmLabel, realmName: realmName, xpNeed: xpNeed, xpPct: xpPct, lifeLeft: lifeLeft,
+    atBottleneck: atBottleneck, yearRate: yearRate, timeLabel: timeLabel, nextEvent: nextEvent, rollRoot: rollRoot,
+    create: create, migrate: migrate, apply: apply, resolvePending: resolvePending,
+    canCultivate: canCultivate, train: train, maxSeclude: maxSeclude, seclude: seclude,
+    breakRate: breakRate, breakthrough: breakthrough, compact: compact, pool: pool
   };
 })();

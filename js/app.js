@@ -31,13 +31,13 @@
     var pool = E.pool(S).filter(function (p) { return !(recent[p.k] && turn - recent[p.k] < 3); });
     post({ t: 'arm', obj: E.compact(S), tail: TAIL, pool: pool, lk: [], mx: 6, fm: faceMap() });
   }
-  function onConsumed(keys) { turn++; keys.forEach(function (k) { recent[k] = turn; }); arm(); }
+  function onConsumed(keys) { turn++; keys.forEach(function (k) { recent[k] = turn; }); if (S && S.world.news.length) { S.world.news = []; save(); } else arm(); }
   function faceMap() { return {}; } /* M6 通用頭像上線後填 */
 
   function onConv(id, u) {
     conv = id; userCnt = u;
     ST.get(key()).then(function (s) {
-      if (s) { S = s; render(); arm(); return; }
+      if (s) { S = E.migrate(s); render(); arm(); checkEnd(); return; }
       S = null; render(); arm();
       if (u === 0) openCreate(); else openNoSave();
     });
@@ -54,12 +54,15 @@
     var r = E.apply(S, j.events);
     save(); render();
     post({ t: 'ingested', id: d.id, status: 'ok', msg: r.msg });
+    if (r.msg) toast(r.msg);
+    checkEnd();
   }
 
   /* ---------- 送出 ---------- */
   function sendText(t) {
     t = String(t || '').trim(); if (!t || busy) return;
     if (!S) { toast('請先建立角色'); return; }
+    if (S.dead || S.ascended) { checkEnd(); return; }
     post({ t: 'fill', text: t, send: true, keep: true });
     $('input').value = '';
   }
@@ -75,7 +78,9 @@
     if (q === 'explore') draft('我在' + place + '四處探查。');
     else if (q === 'trade') draft('我去' + place + '的店鋪看看有什麼可以買賣。');
     else if (q === 'look') draft('我停下腳步，仔細觀察四周。');
-    else modal('<h3>' + b.textContent + '</h3><p>修煉、閉關、突破的計算在 M3 開放。</p>');
+    else if (q === 'train') openTrain();
+    else if (q === 'seclude') openSeclude();
+    else if (q === 'break') openBreak();
   });
 
   function setBusy(v) {
@@ -133,7 +138,7 @@
       $('tHint').textContent = '尚未建立角色'; $('meName').textContent = '—'; $('meSub').textContent = '';
       $('meAvatar').textContent = '？'; $('meRealm').textContent = '—'; $('meXp').textContent = ''; $('meBar').style.width = '0';
       $('meKv').innerHTML = ''; $('meArts').innerHTML = ''; $('meGear').innerHTML = ''; $('meLook').textContent = '';
-      $('npcs').innerHTML = ''; $('items').innerHTML = ''; $('quests').innerHTML = ''; $('itemTabs').innerHTML = '';
+      $('pendBox').hidden = true; $('npcs').innerHTML = ''; $('items').innerHTML = ''; $('quests').innerHTML = ''; $('itemTabs').innerHTML = '';
       return;
     }
     var p = S.player, left = E.lifeLeft(S), nx = E.nextEvent(S);
@@ -153,7 +158,10 @@
     $('meSub').textContent = p.gender + '・' + S.life.age + '歲・' + (o ? o.name : '');
     $('meRealm').textContent = E.realmLabel(S);
     var need = E.xpNeed(S);
-    $('meXp').textContent = need ? S.cult.xp + ' / ' + need : '';
+    var bn = E.atBottleneck(S);
+    $('meXp').textContent = bn ? '瓶頸・可突破' : need ? Math.floor(S.cult.xp) + ' / ' + need : '';
+    $('meXp').classList.toggle('bn', bn);
+    document.querySelector('[data-q="break"]').classList.toggle('glow', bn);
     $('meBar').style.width = E.xpPct(S) + '%';
     var kv = [
       ['靈根', p.root.type + '（' + p.root.grade + '）', 'root'],
@@ -174,6 +182,12 @@
     }).join('') : '<li class="empty">尚無</li>';
     $('meLook').textContent = [p.look, p.outfit].filter(Boolean).join('；') || '（未描述）';
 
+    $('pendBox').hidden = !S.pending.length;
+    $('pending').innerHTML = S.pending.map(function (p, i) {
+      var e = p.e;
+      return '<li><b>' + esc(e.name) + '</b> <small>' + (p.kind === 'art' ? esc((e.grade || '黃') + '階' + (e.kind || '')) : '法器') + '</small><br><small>' + esc(e.desc || '') + (e.from ? '（' + esc(e.from) + '）' : '') + '</small>' +
+        '<div class="pb"><button data-pend="' + i + '" data-ok="1">收下</button><button data-pend="' + i + '" data-ok="0">不收</button></div></li>';
+    }).join('');
     var names = Object.keys(S.npcs);
     $('npcCount').textContent = names.length ? '（' + names.length + '）' : '';
     $('npcs').innerHTML = names.length ? names.map(function (n) {
@@ -347,7 +361,84 @@
     post({ t: 'fill', text: t, send: true, keep: true });
   }
 
+
+  /* ---------- 待收下 ---------- */
+  $('pending').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-pend]'); if (!b || !S) return;
+    E.resolvePending(S, +b.dataset.pend, b.dataset.ok === '1'); save(); render();
+  });
+
+  /* ---------- 修煉、閉關、突破 ---------- */
+  function act(text) { save(); render(); post({ t: 'fill', text: text, send: true, keep: true }); checkEnd(); }
+  function openTrain() {
+    var why = E.canCultivate(S); if (why) return modal('<h3>🧘 修煉</h3><p>' + why + '</p>');
+    var rate = E.yearRate(S);
+    modal('<h3>🧘 修煉</h3><p class="small">在' + esc(S.place || '原地') + '打坐。每月約 +' + (Math.round(rate / 12 * 10) / 10) + ' 修為；滿 30 日可養傷一級。</p>' +
+      '<div class="chips">' + [1, 7, 30, 90].map(function (d) { return '<button data-days="' + d + '">' + d + ' 日<br><small>+' + (Math.round(rate * d / 360 * 10) / 10) + '</small></button>'; }).join('') + '</div>');
+    $('mBody').querySelector('.chips').onclick = function (e) {
+      var b = e.target.closest('[data-days]'); if (!b) return;
+      var d = +b.dataset.days, r = E.train(S, d); closeModal();
+      act('【修煉】在' + (S.place || '原地') + '打坐' + d + '日。（面板已結算：修為+' + r.gain + (r.ups.length ? '，晉升' + r.ups[r.ups.length - 1] : '') + (r.bottleneck ? '，已到瓶頸' : '') + '）請描寫修煉過程與心境，不改變結果。');
+    };
+  }
+  function openSeclude() {
+    var why = E.canCultivate(S); if (why) return modal('<h3>🏔 閉關</h3><p>' + why + '</p>');
+    var mx = E.maxSeclude(S);
+    if (mx < 1) return modal('<h3>🏔 閉關</h3><p>壽元所剩無幾，已經不能再閉關了。</p>');
+    var opts = [1, 3, 5, 10, 30].filter(function (y) { return y <= mx; });
+    modal('<h3>🏔 閉關</h3><p class="small">閉關期間每年約 +' + Math.round(E.yearRate(S)) + ' 修為，到瓶頸就停住；天下大事照樣發生。最多可閉關 ' + mx + ' 年（保留 5 年壽元）。</p>' +
+      '<div class="chips">' + opts.map(function (y) { return '<button data-y="' + y + '">' + y + ' 年</button>'; }).join('') + '</div>' +
+      '<div class="fld"><label>自訂年數</label><div class="inrow"><input id="sdY" type="number" min="1" max="' + mx + '" value="' + Math.min(2, mx) + '"><button class="btn pri" id="sdGo">閉關</button></div></div>');
+    function go(y) {
+      y = Math.max(1, Math.min(mx, parseInt(y, 10) || 1));
+      if (y >= 10 && !confirm('閉關 ' + y + ' 年，出關時已是' + XX.ERA + (S.time.year + y) + '年。確定？')) return;
+      var r = E.seclude(S, y); closeModal();
+      var ev = r.fired.length ? r.fired.map(function (e, i) { return '①②③④⑤⑥⑦⑧⑨'.charAt(i) + e.name + '（' + e.where + '）：' + e.text; }).join('') : '無特別大事。';
+      act('【閉關】在' + (S.place || '原地') + '閉關' + r.years + '年，出關時' + r.after + '（閉關前' + r.before + '）' + (r.wasted ? '，其中' + r.wasted + '年卡在瓶頸' : '') + '。期間天下大事：' + ev + '請描寫出關所見與人事變化。');
+    }
+    $('mBody').querySelector('.chips').onclick = function (e) { var b = e.target.closest('[data-y]'); if (b) go(b.dataset.y); };
+    $('sdGo').onclick = function () { go($('sdY').value); };
+  }
+  function openBreak() {
+    if (!E.atBottleneck(S)) return modal('<h3>⚡ 突破</h3><p>修為還沒到瓶頸。目前 ' + E.realmLabel(S) + '，' + E.xpPct(S) + '%。</p>');
+    if (S.hurt === '瀕死') return modal('<h3>⚡ 突破</h3><p>傷勢瀕死，強行突破必死無疑。先養傷吧。</p>');
+    var target = XX.REALMS[S.cult.realm + 1].name;
+    var pills = S.items.filter(function (i) { return i.cat === '丹藥'; });
+    modal('<h3>⚡ 衝擊' + target + '</h3><p>成功率 <b id="brRate">' + E.breakRate(S, 0) + '%</b>（失敗會損失修為，有一半機會反噬受傷）。</p>' +
+      (pills.length ? '<div class="fld"><label>服用丹藥輔助（每顆 +10%，最多 2 顆）</label>' + pills.map(function (p) { return '<label class="ck"><input type="checkbox" value="' + esc(p.name) + '"> ' + esc(p.name) + ' ×' + p.n + ' <small>' + esc(p.desc || '') + '</small></label>'; }).join('') + '</div>' : '<p class="small">身上沒有丹藥。</p>') +
+      '<div class="nav"><button class="btn" data-a="close">再等等</button><button class="btn pri" id="brGo">突破</button></div>');
+    var box = $('mBody');
+    function picked() { return [].slice.call(box.querySelectorAll('.ck input:checked')).map(function (x) { return x.value; }); }
+    box.onchange = function () {
+      var p = picked(); if (p.length > 2) { box.querySelector('.ck input:checked').checked = false; p = picked(); }
+      $('brRate').textContent = E.breakRate(S, p.length) + '%';
+    };
+    $('brGo').onclick = function () {
+      var r = E.breakthrough(S, picked()); closeModal();
+      toast(r.ok ? '突破成功！' : '突破失敗' + (r.hurt ? '，反噬受傷' : ''));
+      act('【突破】衝擊' + r.target + '：' + (r.ok ? '成功' : '失敗' + (r.hurt ? '（反噬受傷）' : '')) + '。請描寫過程與結果，不改變結果。');
+    };
+  }
+
+  /* ---------- 結局 ---------- */
+  function checkEnd() {
+    if (!S || !(S.dead || S.ascended)) return;
+    var d = S.dead;
+    $('modal').dataset.lock = '1';
+    modal('<div class="end"><h3>' + (d ? '身死道消' : '白日飛升') + '</h3>' +
+      '<p>' + esc(S.player.name) + (d ? '，卒於' + esc(d.at) + '，享年 ' + d.age + ' 歲，境界' + esc(d.realm) + '。<br>' + esc(d.why) : '，於' + esc(E.timeLabel(S)) + '破界飛升。') + '</p>' +
+      '<p class="small">這個角色的旅程到此為止。可以匯出存檔留念，或刪除角色後開一個新對話重新踏上仙途。</p>' +
+      '<div class="nav"><button class="btn" id="endExp">匯出存檔</button><button class="btn" data-a="min">回聊天</button><button class="btn pri" id="endNew">刪除角色，重新開始</button></div>' +
+      '<textarea id="endCode" rows="3" hidden style="width:100%;margin-top:8px;background:var(--bg);color:var(--ink);border:1px solid var(--line)"></textarea></div>');
+    $('endExp').onclick = function () { var t = $('endCode'); t.hidden = false; t.value = ST.exportCode(S); t.select(); };
+    $('endNew').onclick = function () {
+      if (!confirm('刪除這個角色？建議另開新對話再創角。')) return;
+      ST.del(key()); S = null; delete $('modal').dataset.lock; render(); arm(); openCreate();
+    };
+  }
+
   /* ---------- 展示模式（直接開網址時） ---------- */
+  var demoN = 0;
   function demoHandle(m) {
     if (m.t === 'fill' && m.send) {
       hist.push({ r: 'u', t: m.text });
@@ -361,6 +452,11 @@
           { k: 'btn', s: '我不理她，逕自往裡走', t: '2. 不理會，往裡走' }
         ] });
         setBusy(false); renderStream();
+        demoN++;
+        var ev = demoN === 1 ? [{ type: 'go', place: '青嵐坊市' }, { type: 'npc', name: '沈綰', who: '坊市符籙攤主', realm: '練氣七層', where: '青嵐坊市', desc: '笑起來眼角有顆淚痣' }, { type: 'favor', name: '沈綰', n: 3 }, { type: 'rel', name: '沈綰', rel: '相識' }, { type: 'item', name: '聚氣丹', cat: '丹藥', n: 2, desc: '一品丹藥，助長修為', from: '沈綰' }, { type: 'stones', n: -10, why: '買符籙' }]
+          : demoN === 2 ? [{ type: 'item', name: '青鋒劍', cat: '法器', n: 1, desc: '一品法劍', from: '坊市' }, { type: 'art', name: '青木長生訣', grade: '玄', kind: '主修', desc: '木屬性功法，綿長溫和' }, { type: 'quest', name: '查出跟蹤者', stage: '起', note: '有人從坊市一路跟著你' }, { type: 'time', add: '2時辰' }]
+          : [{ type: 'xp', n: 3, why: '頓悟' }, { type: 'hurt', lv: '輕傷', why: '與人交手' }];
+        onEvents({ id: 'demo' + demoN, text: JSON.stringify({ protocol: 'xiuxian/v1', events: ev }) });
       }, 900);
     } else if (m.t === 'min') toast('展示模式：在 LunaTalk 裡會回到平台聊天');
   }
