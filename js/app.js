@@ -409,10 +409,10 @@
     var body = $('mBody');
     body.onclick = function (e) {
       var c = e.target.closest('[data-org]'); if (c) { cc.origin = c.dataset.org; drawCreate(); return; }
-      var g = e.target.closest('[data-g]'); if (g) { cc.gender = g.dataset.g; drawCreate(); return; }
-      var f = e.target.closest('[data-f]'); if (f) { cc.form = f.dataset.f; drawCreate(); return; }
+      var g = e.target.closest('[data-g]'); if (g) { keep(); cc.gender = g.dataset.g; drawCreate(); return; }
+      var f = e.target.closest('[data-f]'); if (f) { keep(); cc.form = f.dataset.f; drawCreate(); return; }
     };
-    var roll = $('ccRoll'); if (roll) roll.onclick = function () { if (cc.rolls > 0) { cc.rolls--; cc.root = E.rollRoot(); drawCreate(); } };
+    var roll = $('ccRoll'); if (roll) roll.onclick = function () { if (cc.rolls > 0) { keep(); cc.rolls--; cc.root = E.rollRoot(); drawCreate(); } };
     $('ccBack').onclick = function () { keep(); cc.step--; drawCreate(); };
     $('ccNext').onclick = function () {
       keep();
