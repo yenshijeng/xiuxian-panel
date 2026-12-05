@@ -1,0 +1,371 @@
+/* 畫面流程：三欄、劇情串流、創角、與載入器通訊（M2） */
+(function () {
+  var E = XX.engine, ST = XX.store;
+  var DEMO = window.parent === window || /[?&]demo=1/.test(location.search);
+  var TAIL = '\n（以上是面板狀態，以此為準；時空列照抄時間與地點。）';
+  var S = null, conv = '', userCnt = 0, busy = false, hist = [], itemTab = '丹藥', turn = 0, recent = {};
+  var $ = function (id) { return document.getElementById(id); };
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+
+  /* ---------- 通訊 ---------- */
+  function post(m) { if (DEMO) return demoHandle(m); try { parent.postMessage(Object.assign({ lt: 1 }, m), '*'); } catch (e) {} }
+  window.addEventListener('message', function (e) {
+    var d = e.data; if (!d || d.lt !== 1) return;
+    if (d.t === 'hist') { hist = d.items || []; renderStream(); setBusy(!!d.busy); }
+    else if (d.t === 'busy') setBusy(!!d.on);
+    else if (d.t === 'conv') onConv(d.id || '', d.u | 0);
+    else if (d.t === 'events') onEvents(d);
+    else if (d.t === 'consumed') onConsumed(d.lore || []);
+    else if (d.t === 'fillres') { if (d.s && d.s.indexOf('已送出') < 0) toast(d.s); }
+  });
+
+  /* ---------- 存檔 ---------- */
+  function key() { return 'conv:' + (conv || 'none'); }
+  function save() {
+    if (!S) return;
+    ST.set(key(), S); ST.set('last', { conv: conv, name: S.player.name, at: Date.now() });
+    arm();
+  }
+  function arm() {
+    if (!S) { post({ t: 'arm', off: true }); return; }
+    var pool = E.pool(S).filter(function (p) { return !(recent[p.k] && turn - recent[p.k] < 3); });
+    post({ t: 'arm', obj: E.compact(S), tail: TAIL, pool: pool, lk: [], mx: 6, fm: faceMap() });
+  }
+  function onConsumed(keys) { turn++; keys.forEach(function (k) { recent[k] = turn; }); arm(); }
+  function faceMap() { return {}; } /* M6 通用頭像上線後填 */
+
+  function onConv(id, u) {
+    conv = id; userCnt = u;
+    ST.get(key()).then(function (s) {
+      if (s) { S = s; render(); arm(); return; }
+      S = null; render(); arm();
+      if (u === 0) openCreate(); else openNoSave();
+    });
+  }
+
+  function onEvents(d) {
+    if (!S) { post({ t: 'ingested', id: d.id, status: 'later' }); return; }
+    var txt = String(d.text || '').replace(/^\s*```\w*\s*/, '').replace(/```\s*$/, '');
+    var j = null;
+    try { j = JSON.parse(txt); } catch (e) {
+      var m = txt.match(/\{[\s\S]*\}/); if (m) { try { j = JSON.parse(m[0]); } catch (e2) {} }
+    }
+    if (!j || !Array.isArray(j.events)) { post({ t: 'ingested', id: d.id, status: 'ok', msg: '事件格式無法解析，已略過' }); return; }
+    var r = E.apply(S, j.events);
+    save(); render();
+    post({ t: 'ingested', id: d.id, status: 'ok', msg: r.msg });
+  }
+
+  /* ---------- 送出 ---------- */
+  function sendText(t) {
+    t = String(t || '').trim(); if (!t || busy) return;
+    if (!S) { toast('請先建立角色'); return; }
+    post({ t: 'fill', text: t, send: true, keep: true });
+    $('input').value = '';
+  }
+  $('sendBtn').onclick = function () { sendText($('input').value); };
+  $('input').addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendText(this.value); }
+  });
+  function draft(t) { var i = $('input'); i.value = t; i.focus(); i.setSelectionRange(t.length, t.length); }
+  document.querySelector('.quick').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-q]'); if (!b) return;
+    if (!S) { toast('請先建立角色'); return; }
+    var q = b.dataset.q, place = S.place || '這裡';
+    if (q === 'explore') draft('我在' + place + '四處探查。');
+    else if (q === 'trade') draft('我去' + place + '的店鋪看看有什麼可以買賣。');
+    else if (q === 'look') draft('我停下腳步，仔細觀察四周。');
+    else modal('<h3>' + b.textContent + '</h3><p>修煉、閉關、突破的計算在 M3 開放。</p>');
+  });
+
+  function setBusy(v) {
+    busy = v; $('busy').hidden = !v; $('sendBtn').disabled = v;
+    if (v && !setBusy.t0) setBusy.t0 = Date.now();
+    if (!v) setBusy.t0 = 0;
+  }
+  setInterval(function () {
+    if (!busy || !setBusy.t0) return;
+    var s = Math.floor((Date.now() - setBusy.t0) / 1000);
+    $('busyT').textContent = (s < 20 ? 'AI 回覆中… ' : s < 60 ? '回應較慢，仍在等待… ' : '等很久了，可能卡住（可重新整理確認）… ') + s + ' 秒';
+  }, 1000);
+
+  /* ---------- 劇情串流 ---------- */
+  function face(name) {
+    var n = S && S.npcs[name];
+    if (n && n.avatar) return '<span class="fa" style="background-image:url(img/' + esc(n.avatar) + '.webp)"></span>';
+    return '<span class="fa">' + esc(String(name).slice(0, 1)) + '</span>';
+  }
+  function renderBlocks(bl) {
+    var h = '', btns = '';
+    bl.forEach(function (b) {
+      if (b.k === 'st') h += '<div class="st">' + esc(b.t) + '</div>';
+      else if (b.k === 'd') {
+        var m = /^【([^】]{1,12})】\s*([\s\S]*)$/.exec(b.t);
+        if (m) h += '<p class="d">' + face(m[1]) + '<span><span class="nm">' + esc(m[1]) + '</span>' + esc(m[2]) + '</span></p>';
+        else h += '<p>' + esc(b.t) + '</p>';
+      }
+      else if (b.k === 'btn') btns += '<button data-send="' + esc(b.s) + '">' + esc(b.t) + '</button>';
+      else if (b.k === 'col') h += '<details><summary>' + esc(b.h || '展開') + '</summary><div style="white-space:pre-wrap">' + esc(b.t) + '</div></details>';
+      else if (b.k === 'hr') h += '<hr>';
+      else h += '<p>' + esc(b.t).replace(/\n/g, '<br>') + '</p>';
+    });
+    if (btns) h += '<div class="btns">' + btns + '</div>';
+    return h;
+  }
+  function renderStream() {
+    var box = $('stream'), atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+    box.innerHTML = hist.map(function (it, i) {
+      if (it.r === 'u') return '<div class="msg u"><div class="ub">' + esc(it.t) + '</div></div>';
+      var last = i === hist.length - 1;
+      var bl = last ? it.b : (it.b || []).filter(function (b) { return b.k !== 'btn'; });
+      return '<div class="msg a">' + renderBlocks(bl || []) + '</div>';
+    }).join('') || '<p class="small" style="text-align:center;margin-top:40px">劇情會顯示在這裡。</p>';
+    if (atBottom || renderStream.first !== false) { box.scrollTop = box.scrollHeight; renderStream.first = false; }
+  }
+  $('stream').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-send]'); if (b) sendText(b.dataset.send);
+  });
+
+  /* ---------- 三欄 ---------- */
+  function render() {
+    if (!S) {
+      ['tTime', 'tPlace', 'tStones', 'tLife'].forEach(function (id) { $(id).textContent = '—'; });
+      $('tHint').textContent = '尚未建立角色'; $('meName').textContent = '—'; $('meSub').textContent = '';
+      $('meAvatar').textContent = '？'; $('meRealm').textContent = '—'; $('meXp').textContent = ''; $('meBar').style.width = '0';
+      $('meKv').innerHTML = ''; $('meArts').innerHTML = ''; $('meGear').innerHTML = ''; $('meLook').textContent = '';
+      $('npcs').innerHTML = ''; $('items').innerHTML = ''; $('quests').innerHTML = ''; $('itemTabs').innerHTML = '';
+      return;
+    }
+    var p = S.player, left = E.lifeLeft(S), nx = E.nextEvent(S);
+    $('tTime').textContent = E.timeLabel(S);
+    $('tPlace').textContent = '📍 ' + (S.place || '未定');
+    $('tStones').textContent = '💎 靈石 ' + S.stones;
+    $('tLife').textContent = '⏳ 壽元 ' + left + '/' + S.life.max;
+    $('tLife').classList.toggle('warn', left <= 10);
+    $('tHint').textContent = nx ? '天下大勢｜' + nx.ev.name + '：還有 ' + nx.label : '';
+    $('tHint').title = nx ? nx.ev.where + '：' + nx.ev.text : '';
+
+    var av = $('meAvatar');
+    if (p.avatar) { av.style.backgroundImage = 'url(img/' + p.avatar + '.webp)'; av.textContent = ''; }
+    else { av.style.backgroundImage = ''; av.textContent = p.name.slice(0, 1); }
+    $('meName').textContent = p.name;
+    var o = XX.ORIGINS.filter(function (x) { return x.id === p.origin; })[0];
+    $('meSub').textContent = p.gender + '・' + S.life.age + '歲・' + (o ? o.name : '');
+    $('meRealm').textContent = E.realmLabel(S);
+    var need = E.xpNeed(S);
+    $('meXp').textContent = need ? S.cult.xp + ' / ' + need : '';
+    $('meBar').style.width = E.xpPct(S) + '%';
+    var kv = [
+      ['靈根', p.root.type + '（' + p.root.grade + '）', 'root'],
+      ['修種', p.race === '妖' ? '妖族・' + p.form : p.race + '族', ''],
+      ['體質', p.body, ''],
+      ['傷勢', S.hurt, 'hurt'],
+      ['聲望', '正 ' + S.rep.zheng + '／魔 ' + S.rep.mo, '']
+    ];
+    $('meKv').innerHTML = kv.map(function (r) {
+      return '<dt>' + r[0] + '</dt><dd' + (r[2] ? ' data-codex="' + r[2] + '"' : '') + (r[0] === '傷勢' && S.hurt !== '無' ? ' class="red"' : '') + '>' + esc(r[1]) + '</dd>';
+    }).join('');
+    $('meArts').innerHTML = S.arts.length ? S.arts.map(function (a) {
+      return '<li data-tip="' + esc(a.desc) + '">' + esc(a.name) + ' <small>' + esc(a.grade) + '階・' + esc(a.kind) + '</small></li>';
+    }).join('') : '<li class="empty">尚無</li>';
+    var gear = S.items.filter(function (i) { return i.cat === '法器'; });
+    $('meGear').innerHTML = gear.length ? gear.map(function (i) {
+      return '<li data-tip="' + esc(i.desc) + '">' + esc(i.name) + '</li>';
+    }).join('') : '<li class="empty">尚無</li>';
+    $('meLook').textContent = [p.look, p.outfit].filter(Boolean).join('；') || '（未描述）';
+
+    var names = Object.keys(S.npcs);
+    $('npcCount').textContent = names.length ? '（' + names.length + '）' : '';
+    $('npcs').innerHTML = names.length ? names.map(function (n) {
+      var v = S.npcs[n], c = XX.REL[v.rel] || '#8a8f98';
+      return '<details class="npc" style="border-left-color:' + c + '"><summary>' + face(n) +
+        '<span class="nm"><b>' + esc(n) + '</b><small>' + esc([v.who, v.realm].filter(Boolean).join('・')) + '</small></span>' +
+        '<span class="fv" style="color:' + c + '">' + esc(v.rel || '陌生') + ' ' + (v.favor | 0) + '</span></summary>' +
+        '<div class="bd">' + esc(v.desc || '') + (v.where ? '<br>📍 ' + esc(v.where) : '') + '</div></details>';
+    }).join('') : '<p class="small">還沒有認識的人。</p>';
+
+    $('itemTabs').innerHTML = XX.ITEM_CATS.map(function (c) {
+      var n = S.items.filter(function (i) { return i.cat === c; }).length;
+      return '<button data-tab="' + c + '"' + (c === itemTab ? ' class="on"' : '') + '>' + c + (n ? ' ' + n : '') + '</button>';
+    }).join('');
+    var its = S.items.filter(function (i) { return i.cat === itemTab; });
+    $('items').innerHTML = its.length ? its.map(function (i) {
+      return '<div class="cell" data-tip="' + esc(i.name + '：' + (i.desc || '') + (i.from ? '（' + i.from + '）' : '')) + '">' + esc(i.name) + (i.n > 1 ? '<i>×' + i.n + '</i>' : '') + '</div>';
+    }).join('') : '<div class="none">空</div>';
+
+    var qs = S.quests.filter(function (q) { return !q.done; });
+    $('quests').innerHTML = qs.length ? qs.map(function (q) {
+      return '<li data-tip="' + esc(q.note || '') + '">' + esc(q.name) + ' <small>' + esc(q.stage || '') + '</small></li>';
+    }).join('') : '<li class="empty">目前沒有</li>';
+  }
+  $('itemTabs').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-tab]'); if (b) { itemTab = b.dataset.tab; render(); }
+  });
+
+  /* ---------- 提示、浮層、紀事卷 ---------- */
+  var tip = $('tip');
+  document.addEventListener('mouseover', function (e) {
+    var t = e.target.closest('[data-tip],[data-codex]');
+    if (!t) { tip.hidden = true; return; }
+    var txt = t.dataset.tip;
+    if (!txt && t.dataset.codex) { var c = XX.CODEX[t.dataset.codex]; if (c) txt = c.html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 120) + '…（點擊看全文）'; }
+    if (!txt) { tip.hidden = true; return; }
+    tip.textContent = txt; tip.hidden = false;
+    var r = t.getBoundingClientRect(), x = Math.min(r.left, innerWidth - 300), y = r.bottom + 6;
+    if (y + 120 > innerHeight) y = r.top - tip.offsetHeight - 6;
+    tip.style.left = Math.max(6, x) + 'px'; tip.style.top = Math.max(6, y) + 'px';
+  });
+  function modal(html) { $('mBody').innerHTML = html; $('modal').hidden = false; }
+  function closeModal() { $('modal').hidden = true; }
+  var toastT = 0;
+  function toast(s) { var t = $('toast'); t.textContent = s; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(function () { t.hidden = true; }, 3200); }
+
+  document.addEventListener('click', function (e) {
+    var c = e.target.closest('[data-codex]');
+    if (c && XX.CODEX[c.dataset.codex]) { var x = XX.CODEX[c.dataset.codex]; modal('<h3>' + x.title + '</h3>' + x.html); return; }
+    var a = e.target.closest('[data-a]'); if (!a) return;
+    var act = a.dataset.a;
+    if (act === 'close') { if (!$('modal').dataset.lock) closeModal(); }
+    else if (act === 'min') post({ t: 'min' });
+    else if (act === 'menu') openMenu();
+    else if (act === 'lore') modal('<h3>見聞</h3>' + (S && S.lore.length ? '<ul>' + S.lore.map(function (l) { return '<li><b>' + esc(l.name) + '</b>：' + esc(l.text) + '</li>'; }).join('') + '</ul>' : '<p>尚無。</p>'));
+    else if (act === 'log') modal('<h3>紀事</h3>' + (S ? '<ul>' + S.log.slice().reverse().map(function (l) { return '<li><small>' + esc(l.t) + '</small> ' + esc(l.s) + '</li>'; }).join('') + '</ul>' : '<p>尚無。</p>'));
+  });
+  $('modal').addEventListener('click', function (e) { if (e.target === this && !this.dataset.lock) closeModal(); });
+
+  /* 窄螢幕分頁 */
+  $('mtabs').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-m]'); if (!b) return;
+    $('app').dataset.m = b.dataset.m;
+    [].forEach.call(this.children, function (x) { x.classList.toggle('on', x === b); });
+  });
+
+  /* ---------- 選單：匯出、匯入、重建 ---------- */
+  function openMenu() {
+    modal('<h3>存檔與設定</h3>' +
+      '<p><button class="btn" id="mExp">匯出存檔碼</button> <button class="btn" id="mImp">匯入存檔碼</button></p>' +
+      '<textarea id="mCode" rows="5" style="width:100%;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:6px" placeholder="存檔碼"></textarea>' +
+      '<p class="small">存檔跟著這個對話。換新對話時可以用匯入接續。</p>' +
+      '<p><button class="btn" id="mReset" style="border-color:var(--red);color:var(--red)">刪除這個對話的角色，重新創角</button></p>');
+    $('mExp').onclick = function () { if (!S) return toast('沒有角色'); $('mCode').value = ST.exportCode(S); $('mCode').select(); };
+    $('mImp').onclick = function () {
+      try { var s = ST.importCode($('mCode').value); if (!s || !s.player) throw 0; s.conv = conv; S = s; save(); render(); closeModal(); toast('已匯入：' + s.player.name); }
+      catch (e) { toast('存檔碼無法讀取'); }
+    };
+    $('mReset').onclick = function () {
+      if (!confirm('確定刪除這個對話的角色？')) return;
+      ST.del(key()); S = null; render(); arm(); closeModal(); openCreate();
+    };
+  }
+  function openNoSave() {
+    ST.get('last').then(function (last) {
+      modal('<h3>這個對話還沒有角色</h3><p>這是已經開始的對話，但面板裡沒有它的存檔。</p>' +
+        (last ? '<p><button class="btn pri" id="nsLast">沿用最近的角色：' + esc(last.name) + '</button></p>' : '') +
+        '<p><button class="btn" id="nsImp">匯入存檔碼</button> <button class="btn" id="nsNew">重新創角</button></p>');
+      if (last) $('nsLast').onclick = function () {
+        ST.get('conv:' + last.conv).then(function (s) { if (!s) return toast('找不到最近的存檔'); s.conv = conv; S = s; save(); render(); closeModal(); toast('已沿用：' + s.player.name); });
+      };
+      $('nsImp').onclick = openMenu;
+      $('nsNew').onclick = openCreate;
+    });
+  }
+
+  /* ---------- 創角 ---------- */
+  var cc = null;
+  function openCreate() {
+    cc = { step: 0, origin: '', name: '', gender: '男', root: E.rollRoot(), rolls: 3, body: '無', form: '狐', look: '', outfit: '' };
+    $('modal').dataset.lock = '1';
+    drawCreate();
+  }
+  var STEPS = ['出身', '名字', '資質', '外表', '確認'];
+  function drawCreate() {
+    var h = '<div class="cc"><h3>踏上仙途</h3><div class="steps">' + STEPS.map(function (s, i) { return i === cc.step ? '<b>' + s + '</b>' : s; }).join(' ・ ') + '</div>';
+    if (cc.step === 0) {
+      h += '<div class="cards">' + XX.ORIGINS.map(function (o) {
+        return '<div class="card' + (cc.origin === o.id ? ' on' : '') + '" data-org="' + o.id + '"><span class="ic">' + o.icon + '</span><b>' + o.name + '</b><small>' + o.pitch + '</small><div class="hk">開局：' + o.hook + '</div></div>';
+      }).join('') + '</div>';
+    } else if (cc.step === 1) {
+      h += '<div class="fld"><label>名字</label><input id="ccName" maxlength="8" value="' + esc(cc.name) + '" placeholder="二到四個字"></div>' +
+        '<div class="fld"><label>性別</label><div class="chips">' + ['男', '女'].map(function (g) { return '<button data-g="' + g + '"' + (cc.gender === g ? ' class="on"' : '') + '>' + g + '</button>'; }).join('') + '</div></div>';
+    } else if (cc.step === 2) {
+      var o = org();
+      if (o.race === '妖') h += '<div class="fld"><label>本相</label><div class="chips">' + XX.BEAST_FORMS.map(function (f) { return '<button data-f="' + f + '"' + (cc.form === f ? ' class="on"' : '') + '>' + f + '</button>'; }).join('') + '</div></div>';
+      var g = XX.ROOT_GRADES.filter(function (x) { return x.g === cc.root.grade; })[0];
+      h += '<div class="fld"><label>' + (o.race === '妖' ? '血脈' : '靈根') + '（測靈石的結果）</label><div class="rootbox"><div class="big">' + cc.root.type + '・' + cc.root.grade + '品</div><small>' + g.desc + '</small></div>' +
+        '<p style="text-align:center"><button class="btn" id="ccRoll"' + (cc.rolls ? '' : ' disabled') + '>再測一次（剩 ' + cc.rolls + ' 次）</button></p></div>';
+      if (o.realm === 0) h += '<p class="small">凡人還沒踏入練氣，靈根要等遇到仙緣才派得上用場。</p>';
+      h += '<div class="fld"><label>體質</label><select id="ccBody">' + XX.BODIES.map(function (b) { return '<option' + (cc.body === b.name ? ' selected' : '') + ' value="' + b.name + '">' + b.name + '｜' + b.desc + '</option>'; }).join('') + '</select></div>';
+    } else if (cc.step === 3) {
+      h += '<div class="fld"><label>外表（一句話）</label><input id="ccLook" maxlength="40" value="' + esc(cc.look) + '" placeholder="例如：清瘦，眉間有一道淺疤"></div>' +
+        '<div class="fld"><label>服裝（一句話）</label><input id="ccOutfit" maxlength="40" value="' + esc(cc.outfit) + '" placeholder="例如：洗到發白的青布長衫"></div>' +
+        '<p class="small">頭像庫在之後的版本開放，目前先用名字首字。</p>';
+    } else {
+      var o2 = org();
+      h += '<table><tr><th>出身</th><td>' + o2.name + '</td></tr><tr><th>名字</th><td>' + esc(cc.name) + '（' + cc.gender + '，' + o2.age + '歲）</td></tr>' +
+        '<tr><th>' + (o2.race === '妖' ? '本相／血脈' : '靈根') + '</th><td>' + (o2.race === '妖' ? cc.form + '／' : '') + cc.root.type + '・' + cc.root.grade + '品</td></tr>' +
+        '<tr><th>體質</th><td>' + cc.body + '</td></tr><tr><th>外表</th><td>' + esc(cc.look || '—') + '；' + esc(cc.outfit || '—') + '</td></tr>' +
+        '<tr><th>開局</th><td>' + o2.hook + '</td></tr></table>';
+    }
+    h += '<div class="nav"><button class="btn" id="ccBack"' + (cc.step ? '' : ' disabled') + '>上一步</button>' +
+      '<button class="btn pri" id="ccNext">' + (cc.step === 4 ? '開始' : '下一步') + '</button></div></div>';
+    modal(h);
+    bindCreate();
+  }
+  function org() { return XX.ORIGINS.filter(function (x) { return x.id === cc.origin; })[0] || XX.ORIGINS[0]; }
+  function bindCreate() {
+    var body = $('mBody');
+    body.onclick = function (e) {
+      var c = e.target.closest('[data-org]'); if (c) { cc.origin = c.dataset.org; drawCreate(); return; }
+      var g = e.target.closest('[data-g]'); if (g) { cc.gender = g.dataset.g; drawCreate(); return; }
+      var f = e.target.closest('[data-f]'); if (f) { cc.form = f.dataset.f; drawCreate(); return; }
+    };
+    var roll = $('ccRoll'); if (roll) roll.onclick = function () { if (cc.rolls > 0) { cc.rolls--; cc.root = E.rollRoot(); drawCreate(); } };
+    $('ccBack').onclick = function () { keep(); cc.step--; drawCreate(); };
+    $('ccNext').onclick = function () {
+      keep();
+      if (cc.step === 0 && !cc.origin) return toast('請選擇出身');
+      if (cc.step === 1 && !cc.name.trim()) return toast('請輸入名字');
+      if (cc.step < 4) { cc.step++; drawCreate(); return; }
+      finishCreate();
+    };
+  }
+  function keep() {
+    var n = $('ccName'); if (n) cc.name = n.value.trim();
+    var b = $('ccBody'); if (b) cc.body = b.value;
+    var l = $('ccLook'); if (l) cc.look = l.value.trim();
+    var o = $('ccOutfit'); if (o) cc.outfit = o.value.trim();
+  }
+  function finishCreate() {
+    var o = org();
+    S = E.create({ origin: cc.origin, name: cc.name, gender: cc.gender, root: cc.root, body: cc.body, form: cc.form, look: cc.look, outfit: cc.outfit }, conv);
+    delete $('modal').dataset.lock; closeModal();
+    save(); render();
+    var t = '【開局】我叫' + cc.name + '，' + cc.gender + '，' + o.age + '歲，出身：' + o.name + '。' +
+      (o.race === '妖' ? '本相是' + cc.form + '，' : '') + '靈根' + cc.root.type + '（' + cc.root.grade + '品），體質：' + cc.body + '。' +
+      (cc.look ? '外表：' + cc.look + '。' : '') + (cc.outfit ? '穿著：' + cc.outfit + '。' : '') +
+      '\n請從這個開局寫起：' + o.hook;
+    post({ t: 'fill', text: t, send: true, keep: true });
+  }
+
+  /* ---------- 展示模式（直接開網址時） ---------- */
+  function demoHandle(m) {
+    if (m.t === 'fill' && m.send) {
+      hist.push({ r: 'u', t: m.text });
+      renderStream(); setBusy(true);
+      setTimeout(function () {
+        hist.push({ r: 'a', b: [
+          { k: 'st', t: E.timeLabel(S) + '｜青嵐坊市｜晴' },
+          { k: 'p', t: '（展示模式：這裡會是 AI 的回覆。）坊市的喧囂從街頭一路漫到街尾，賣符籙的老道正扯著嗓子吆喝。' },
+          { k: 'd', t: '【沈綰】「這位道友，看你面生，是頭一回來青嵐坊市？」' },
+          { k: 'btn', s: '我向她打聽坊市的規矩', t: '1. 打聽坊市規矩' },
+          { k: 'btn', s: '我不理她，逕自往裡走', t: '2. 不理會，往裡走' }
+        ] });
+        setBusy(false); renderStream();
+      }, 900);
+    } else if (m.t === 'min') toast('展示模式：在 LunaTalk 裡會回到平台聊天');
+  }
+
+  render(); renderStream();
+  if (DEMO) { document.title += '（展示模式）'; onConv('demo', 0); }
+  else post({ t: 'hello' });
+})();
