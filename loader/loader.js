@@ -1,7 +1,7 @@
 (function(){
-/* 滄瀾界修仙面板 載入器 v0.1（從異世界迷宮載入器 v1.3 分支） */
+/* 滄瀾界修仙面板 載入器 v0.1：從異世界迷宮載入器 v1.3 分支 */
 if(window.XXS)return;
-var URL_='https://yenshijeng.github.io/xiuxian-panel/',SEEN='xx.embed.seen.v1',UIK='xx.embed.ui.v1',OPN='[['+'XXS]]',CLS='[['+'/XXS]]',TAILK='（以上是面板狀態';
+var URL_='https://yenshijeng.github.io/xiuxian-panel/',SEEN='xx.embed.seen.v1',UIK='xx.embed.ui.v1',OPN='[['+'XXS]]',CLS='[['+'/XXS]]',TAILK='（以上是'+'面板狀態';
 function lg(k){try{return localStorage.getItem(k)}catch(e){return null}}
 function ls(k,v){try{localStorage.setItem(k,v)}catch(e){}}
 function djb(s){var h=5381;for(var i=0;i<s.length;i++)h=((h<<5)+h+s.charCodeAt(i))>>>0;return h}
@@ -31,7 +31,7 @@ Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(
 ta.dispatchEvent(new Event('input',{bubbles:true}));
 if(go){var clk=function(){var b=document.querySelector('[data-lt="send"]');if(b)b.click()};setTimeout(function(){clk();setTimeout(function(){try{if(ta.isConnected&&ta.value===text){clk();setTimeout(function(){try{if(ta.isConnected&&ta.value===text)send({t:'fillres',s:'沒有自動送出，內容已在聊天輸入框，請按「回聊天」後送出'})}catch(e){}},1200)}}catch(e){}},1200)},150);if(!keep)setOpen(false);return '已送出'}
 if(!keep)setOpen(false);return '已填入輸入框，請按送出'}
-/* AI 事件：```xxs 區塊 */
+/* AI 事件區塊 */
 var RX=/"protocol"\s*:\s*"xiuxian\/v1"/;
 function scan(){if(!ready)return;
 var nodes=[].slice.call(document.querySelectorAll('pre code,.xx-ev')).filter(function(c){return !root.contains(c)});
@@ -56,22 +56,24 @@ var t2=blkTxt(el);if(!t2)return;
 var c=el.classList,k=c.contains('hc-st')?'st':c.contains('hc-d')?'d':c.contains('hc-p')?'p':isDlg(t2)?'d':'p';out.push({k:k,t:t2})});
 if(!out.length){var tx=(rt.innerText||'').trim();if(tx)tx.split(/\n+/).forEach(function(l){l=l.trim();if(l)out.push({k:isDlg(l)?'d':'p',t:l})})}
 return out}
+function vis(a){var on=a.some(function(e){return e.getClientRects().length>0});return on?a.filter(function(e){return e.getClientRects().length>0}):a}
+function msgs(sel){return vis([].slice.call(document.querySelectorAll(sel)).filter(function(m){return !root.contains(m)}))}
 function isUser(m){return m.classList.contains('is-user')||m.getAttribute('data-lt-role')==='user'}
 function userText(m){var rt=m.querySelector('.message-bubble')||m,t=(rt.innerText||'').trim(),i=t.indexOf(OPN);if(i>=0)t=t.slice(0,i);i=t.indexOf(TAILK);if(i>=0)t=t.slice(0,i);return t.replace(/🧭\s*已附面板狀態/g,'').trim()}
-/* 整段對話（最近 40 則）交給面板畫劇情串流 */
+/* 整段對話：最近 40 則交給面板畫劇情串流 */
 function histScan(){if(!ready)return;
 var all=[].slice.call(document.querySelectorAll('.message-item,[data-lt="message"]')).filter(function(m){return !root.contains(m)&&!m.classList.contains('is-system-only')&&!m.classList.contains('summary-message')});
-all=all.filter(function(m){return !all.some(function(o){return o!==m&&o.contains(m)})});
+all=vis(all.filter(function(m){return !all.some(function(o){return o!==m&&o.contains(m)})}));
 var items=[];all.slice(-40).forEach(function(m){if(isUser(m)){var t=userText(m);if(t)items.push({r:'u',t:t})}else{var b=parseMsg(m);if(b.length)items.push({r:'a',b:b})}});
 var sig=djb(JSON.stringify(items))+':'+items.length;
 if(sig!==histSig){histSig=sig;send({t:'hist',items:items,busy:waiting})}}
-/* 對話 ID（沿用 v1.3） */
+/* 對話 ID：沿用 v1.3 */
 function cvWalkV(vn,d,o){if(!vn||d>400||typeof vn!=='object')return;if(vn.component){cvWalkI(vn.component,d+1,o);return}if(vn.suspense&&vn.suspense.activeBranch)cvWalkV(vn.suspense.activeBranch,d+1,o);if(Array.isArray(vn.children))for(var i=0;i<vn.children.length;i++)cvWalkV(vn.children[i],d+1,o)}
 function cvWalkI(ins,d,o){if(!ins||d>400)return;var n=ins.type&&(ins.type.name||ins.type.__name);if(n==='rw-chatDetail'&&ins.props&&ins.props.conversationId)o.push(ins);cvWalkV(ins.subTree,d+1,o)}
 function convVue(){try{var a=document.querySelector('#app'),r=a&&a.__vue_app__&&a.__vue_app__._instance;if(!r)return '';var o=[];cvWalkI(r,0,o);if(!o.length)return '';var v=o.filter(function(x){var el=x.subTree&&x.subTree.el;return el&&el.isConnected&&(!el.getClientRects||el.nodeType!==1||el.getClientRects().length>0)});var id=String((v[v.length-1]||o[o.length-1]).props.conversationId);if(id)window.__xxVueLast=id;return id}catch(e){return ''}}
 function netHook(){if(window.__xxNetHook)return;window.__xxNetHook=1;var P=XMLHttpRequest.prototype,O=P.open,S=P.send,re=/conversation[_-]?id["']?\s*[:=]\s*["']?([0-9a-f-]{36})/i;function rec(id){if(id){var cv=convVue()||window.__xxVueLast||'';window.__xxNet={id:id,vue:cv,at:Date.now()}}}P.open=function(m,u){this.__xxu=String(u||'');return O.apply(this,arguments)};P.send=function(b){var x=this,u=x.__xxu||'';try{if(u.indexOf('/role/loadConversation')>=0){var m=(u+' '+(typeof b==='string'?b:'')).match(re);if(m)rec(m[1])}else if(u.indexOf('/conversation/saveAndStartNew')>=0){x.addEventListener('load',function(){try{var t=String(x.responseText||''),j=JSON.parse(t),d=j&&(j.data||j.result)||{},id=d.conversationId||(t.match(re)||[])[1];rec(id)}catch(e){}})}}catch(e){}return S.apply(this,arguments)}}
 function convId(){var v=convVue(),n=window.__xxNet;if(n&&n.id&&n.vue===v)return n.id;return v}
-var cvLast=null,cvPrev='',cvN=0;function convWatch(force){if(!ready)return;var ai=document.querySelectorAll('.message-item.is-ai,[data-lt="message"][data-lt-role="ai"]').length;if(!ai)return;var id=convId(),u=document.querySelectorAll('.message-item.is-user,[data-lt="message"][data-lt-role="user"]').length,k=id+'|'+(u>0?1:0);if(k!==cvPrev){cvPrev=k;cvN=0}cvN++;if(cvN<2)return;if(!force&&k===cvLast)return;cvLast=k;send({t:'conv',id:id,u:u})}
+var cvLast=null,cvPrev='',cvN=0;function convWatch(force){if(!ready)return;var ai=msgs('.message-item.is-ai,[data-lt="message"][data-lt-role="ai"]').length;if(!ai)return;var id=convId(),u=msgs('.message-item.is-user,[data-lt="message"][data-lt-role="user"]').length,k=id+'|'+(u>0?1:0);if(k!==cvPrev){cvPrev=k;cvN=0}cvN++;if(cvN<2)return;if(!force&&k===cvLast)return;cvLast=k;send({t:'conv',id:id,u:u})}
 function onMsg(e){var d=e.data;if(!d||d.lt!==1||!frame||e.source!==frame.contentWindow)return;
 if(d.t==='hello'){ready=true;cvLast=null;histSig='';setTimeout(histScan,300);setTimeout(function(){convWatch(true)},1200)}
 else if(d.t==='min')setOpen(false);
