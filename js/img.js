@@ -72,7 +72,7 @@ XX.img = (function () {
         pump();
       }
       fetch(att, { mode: 'cors' }).then(function (res) {
-        if (res.status === 429) throw 'limit';
+        if (res.status === 429 || res.status === 502 || res.status === 503 || res.status === 504) throw 'limit'; /* 額度滿或伺服器忙 */
         if (!res.ok) throw 'fail';
         return res.blob();
       }).then(function (b) {
@@ -110,6 +110,13 @@ XX.img = (function () {
   }
   /* 顯示用：成功的網址；還沒好就回傳上一張（換造型時不閃成空白） */
   function src(c) { return c && c.st === 'ok' && c.v === VER ? (c.data || c.src || '') : (c && c.prev) || ''; }
+  /* 重新整理頁面時，把先前放棄的圖重新排進去 */
+  function retryFailed(S) {
+    function r(c) { if (c && c.st === 'fail') { c.st = 'pend'; c.tries = 0; c.lim = 0; c.at = 0; } }
+    if (!S) return; r(S.player.img);
+    Object.keys(S.npcs).forEach(function (n) { r(S.npcs[n].img); });
+    S.items.forEach(function (i) { r(i.img); });
+  }
   function pending() { return q.length + (busy ? 1 : 0); }
-  return { sync: sync, src: src, pending: pending, onDone: function (f) { onDone = f; }, hash: hash };
+  return { sync: sync, retryFailed: retryFailed, src: src, pending: pending, onDone: function (f) { onDone = f; }, hash: hash };
 })();

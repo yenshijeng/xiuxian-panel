@@ -48,7 +48,7 @@
   function onConv(id, u) {
     conv = id; userCnt = u;
     ST.get(key()).then(function (s) {
-      if (s) { S = E.migrate(s); render(); arm(); XX.img.sync(S); checkEnd(); return; }
+      if (s) { S = E.migrate(s); XX.img.retryFailed(S); render(); arm(); XX.img.sync(S); checkEnd(); return; }
       S = null; render(); arm();
       if (u === 0) openCreate(); else openNoSave();
     });
