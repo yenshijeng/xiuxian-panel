@@ -108,9 +108,10 @@
   /* ---------- 劇情串流 ---------- */
   function face(name) {
     var n = S && S.npcs[name];
-    var src = n ? (XX.img.src(n.img) || generic(n.race, n.sex)) : '';
+    var src = XX.npcImg(name) || (n ? (XX.img.src(n.img) || generic(n.race, n.sex)) : '');
     return pic(src, name, 'fa');
   }
+  function npcPic(name, v) { return XX.npcImg(name) || XX.img.src(v.img); }
   function renderBlocks(bl) {
     var h = '', btns = '';
     bl.forEach(function (b) {
@@ -205,7 +206,7 @@
       return '<details class="npc" style="border-left-color:' + c + '"><summary>' + face(n) +
         '<span class="nm"><b>' + esc(n) + '</b><small>' + esc([v.who, v.realm].filter(Boolean).join('・')) + '</small></span>' +
         '<span class="fv" style="color:' + c + '">' + esc(v.rel || '陌生') + ' ' + (v.favor | 0) + '</span></summary>' +
-        '<div class="bd">' + (XX.img.src(v.img) ? '<img class="npc-pic" src="' + esc(XX.img.src(v.img)) + '" data-zoom="' + esc(XX.img.src(v.img)) + '" alt="">' : '') +
+        '<div class="bd">' + (npcPic(n, v) ? '<img class="npc-pic" src="' + esc(npcPic(n, v)) + '" data-zoom="' + esc(npcPic(n, v)) + '" alt="">' : '') +
         esc(v.desc || '') + (v.gone ? '<br>✝ ' + esc(v.gone) : '') + '</div></details>';
     }).join('') : '<p class="small">還沒有認識的人。</p>';
 
