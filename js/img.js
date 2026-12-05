@@ -1,4 +1,5 @@
-/* 自動配圖：Pollinations 匿名端點＋排隊，失敗退回通用頭像／名字首字 */
+/* 自動配圖：排隊＋供應者鏈（js/imggen.js：HF Z-Image → Cloudflare Worker → Pollinations），失敗退回通用頭像／名字首字
+ * 網址仍用 Pollinations 格式當「工作描述」，舊存檔不用重畫 */
 window.XX = window.XX || {};
 XX.ART = {
   base: 'xianxia fantasy, chinese ink wash painting blended with refined anime illustration, soft lighting, high detail, safe for work, fully clothed, no text, no watermark',
@@ -8,7 +9,7 @@ XX.ART = {
     'majestic nascent soul aura', 'divine transcendent aura', 'heaven-shaking aura', 'aura of tribulation lightning', 'ascending immortal light']
 };
 XX.img = (function () {
-  var GAP = 50000, TIMEOUT = 120000, MAXTRY = 3, MAXLIMIT = 12, VER = 2;
+  var GAP = 3000, TIMEOUT = 300000, MAXTRY = 3, MAXLIMIT = 200, VER = 2;
   var q = [], busy = false, last = 0, onDone = null;
   function hash(s) { var h = 5381; s = String(s); for (var i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) >>> 0; return h % 1000000; }
   function url(prompt, w, h, seed) {
@@ -23,12 +24,12 @@ XX.img = (function () {
       var seedP = hash(p.name) + S.cult.realm;
       var pr = [XX.ART.base, XX.ART.portrait, (p.gender === '女' ? 'young woman' : 'young man') + ', ' + p.look_en,
         p.race === '妖' ? p.form + ' yokai features' : '', XX.ART.aura[S.cult.realm] || ''].filter(Boolean).join(', ');
-      need(p, 'img', url(pr, 512, 768, seedP), 'player', 256);
+      need(p, 'img', url(pr, 512, 768, seedP), 'player', 384);
     }
     Object.keys(S.npcs).forEach(function (n) {
       var v = S.npcs[n]; if (!v.look) return;
       var pr = [XX.ART.base, XX.ART.portrait, v.look].join(', ');
-      need(v, 'img', url(pr, 512, 768, hash(n)), 'npc:' + n, 256);
+      need(v, 'img', url(pr, 512, 768, hash(n)), 'npc:' + n, 384);
     });
     S.items.forEach(function (it) {
       if (it.cat !== '法器' || !it.look) return;
@@ -65,37 +66,29 @@ XX.img = (function () {
         if (r === 'ok') { c.st = 'ok'; c.v = VER; c.src = att; if (shrink) { c.data = shrink; c.src = ''; } }
         else if (r === 'limit') {          /* 額度用完的佔位圖：不算失敗，晚點再排 */
           c.lim = (c.lim || 0) + 1;
-          if (c.lim <= MAXLIMIT) { c.st = 'pend'; c.at = Date.now() + GAP; q.push(job); } else c.st = 'fail';
+          if (c.lim <= MAXLIMIT) { c.st = 'pend'; c.at = Date.now() + (c.wait || GAP); q.push(job); } else c.st = 'fail';
         } else { c.tries++; c.st = 'fail'; if (c.tries < MAXTRY) { c.at = Date.now() + 60000 * c.tries; c.st = 'pend'; q.push(job); } }
         busy = false;
         if (onDone) onDone(job.tag, r === 'ok');
         pump();
       }
-      fetch(att, { mode: 'cors' }).then(function (res) {
-        if (res.status === 429 || res.status === 502 || res.status === 503 || res.status === 504) throw 'limit'; /* 額度滿或伺服器忙 */
-        if (!res.ok) throw 'fail';
-        return res.blob();
-      }).then(function (b) {
-        if (!/^image\//.test(b.type)) throw 'fail';
+      var prov = '';
+      XX.gen.blob(c.url).then(function (b) {
+        prov = b.provider;
         return createImageBitmap(b);
       }).then(function (bmp) {
-        if (isLimitPic(bmp)) { fin('limit'); return; }
-        /* 縮小存成 JPEG 放進存檔：之後不用再向 Pollinations 要圖，重新整理也還在 */
+        if (prov === 'poll' && isLimitPic(bmp)) { c.wait = 46000; fin('limit'); return; }
+        /* 縮小存成 JPEG 放進存檔：之後不用再要圖，重新整理也還在 */
         try {
           var w = c.w || 256, h = Math.round(w * bmp.height / bmp.width), cv = document.createElement('canvas');
           cv.width = w; cv.height = h; cv.getContext('2d').drawImage(bmp, 0, 0, w, h);
           shrink = cv.toDataURL('image/jpeg', 0.85);
         } catch (e) {}
+        c.by = prov;          /* 哪家畫的：hf／worker／poll（poll 有浮水印） */
         fin('ok');
-      })
-        .catch(function (e) {
-          if (e === 'limit' || e === 'fail') { fin(e); return; }
-          /* 跨網域讀不到（CORS）時退回 img 載入，無法檢查佔位圖 */
-          var im = new Image();
-          im.onload = function () { fin(im.naturalWidth > 64 ? 'ok' : 'fail'); };
-          im.onerror = function () { fin('fail'); };
-          im.src = att;
-        });
+      }).catch(function (e) {
+        if (e && e.kind === 'limit') { c.wait = e.wait; fin('limit'); } else fin('fail');
+      });
     }, wait);
   }
   /* Pollinations 額度用完時回傳一張米白底的「Free limit reached」圖：四個角落都是米白色 */
