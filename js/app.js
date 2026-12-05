@@ -13,7 +13,7 @@
     var d = e.data; if (!d || d.lt !== 1) return;
     if (d.t === 'hist') { hist = d.items || []; renderStream(); setBusy(!!d.busy); }
     else if (d.t === 'busy') setBusy(!!d.on);
-    else if (d.t === 'conv') onConv(d.id || '', d.u | 0);
+    else if (d.t === 'conv') onConv(d.id || '', d.u | 0, d.run || '');
     else if (d.t === 'events') onEvents(d);
     else if (d.t === 'consumed') onConsumed(d.lore || []);
     else if (d.t === 'fillres') { if (d.s && d.s.indexOf('已送出') < 0) toast(d.s); }
@@ -45,9 +45,18 @@
   function onConsumed(keys) { turn++; keys.forEach(function (k) { recent[k] = turn; }); if (S && S.world.news.length) { S.world.news = []; save(); } else arm(); }
   function faceMap() { return {}; } /* M6 通用頭像上線後填 */
 
-  function onConv(id, u) {
-    conv = id; userCnt = u;
+  /* run：同一個對話裡「重新開始」後，開場白前一則訊息的雜湊（第一輪是空字串）。
+   * 存檔的 runSig 跟它不同 → 這是新的一輪，舊角色備份後重新創角 */
+  var curRun = '';
+  function onConv(id, u, run) {
+    conv = id; userCnt = u; curRun = run || '';
     ST.get(key()).then(function (s) {
+      if (s && curRun && s.runSig !== undefined && s.runSig !== curRun) {
+        ST.set(key() + '~old~' + (s.runSig || '0'), s);
+        s = null; ST.del(key());
+        toast('偵測到這個對話重新開始，舊角色已備份');
+      }
+      if (s && s.runSig === undefined) { s.runSig = curRun; ST.set(key(), s); }   /* 舊存檔：認定是目前這一輪 */
       if (s) { S = E.migrate(s); XX.img.retryFailed(S); render(); arm(); XX.img.sync(S); checkEnd(); return; }
       S = null; render(); arm();
       if (u === 0) openCreate(); else openNoSave();
@@ -378,6 +387,7 @@
   function finishCreate() {
     var o = org();
     S = E.create({ origin: cc.origin, name: cc.name, gender: cc.gender, root: cc.root, body: cc.body, form: cc.form, look: cc.look, outfit: cc.outfit }, conv);
+    S.runSig = curRun;
     delete $('modal').dataset.lock; closeModal();
     save(); render();
     var t = '【開局】我叫' + cc.name + '，' + cc.gender + '，' + o.age + '歲，出身：' + o.name + '。' +
