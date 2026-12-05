@@ -459,7 +459,7 @@
     $('mBody').querySelector('.chips').onclick = function (e) {
       var b = e.target.closest('[data-days]'); if (!b) return;
       var d = +b.dataset.days, r = E.train(S, d); closeModal();
-      act('【修煉】在' + (S.place || '原地') + '打坐' + d + '日。（面板已結算：修為+' + r.gain + (r.ups.length ? '，晉升' + r.ups[r.ups.length - 1] : '') + (r.bottleneck ? '，已到瓶頸' : '') + '）請描寫修煉過程與心境，不改變結果。');
+      act('【修煉】在' + (S.place || '原地') + '打坐' + d + '日。（面板已結算：修為+' + r.gain + (r.ups.length ? '，晉升' + r.ups[r.ups.length - 1] : '') + (r.bottleneck ? '，已到瓶頸' : '') + '）請描寫修煉過程與心境，不改變結果；時間與修為面板已算好，不要再送 time、xp。');
     };
   }
   function openSeclude() {
@@ -475,7 +475,7 @@
       if (y >= 10 && !confirm('閉關 ' + y + ' 年，出關時已是' + XX.ERA + (S.time.year + y) + '年。確定？')) return;
       var r = E.seclude(S, y); closeModal();
       var ev = r.fired.length ? r.fired.map(function (e, i) { return '①②③④⑤⑥⑦⑧⑨'.charAt(i) + e.name + '（' + e.where + '）：' + e.text; }).join('') : '無特別大事。';
-      act('【閉關】在' + (S.place || '原地') + '閉關' + r.years + '年，出關時' + r.after + '（閉關前' + r.before + '）' + (r.wasted ? '，其中' + r.wasted + '年卡在瓶頸' : '') + '。期間天下大事：' + ev + '請描寫出關所見與人事變化。');
+      act('【閉關】在' + (S.place || '原地') + '閉關' + r.years + '年，出關時' + r.after + '（閉關前' + r.before + '）' + (r.wasted ? '，其中' + r.wasted + '年卡在瓶頸' : '') + '。期間天下大事：' + ev + '請描寫出關所見與人事變化；時間與修為面板已算好，不要再送 time、xp。');
     }
     $('mBody').querySelector('.chips').onclick = function (e) { var b = e.target.closest('[data-y]'); if (b) go(b.dataset.y); };
     $('sdGo').onclick = function () { go($('sdY').value); };
