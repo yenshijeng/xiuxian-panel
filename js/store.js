@@ -47,7 +47,8 @@ XX.store = (function () {
     }).catch(function () { try { localStorage.removeItem(k(key)); } catch (e) {} return false; });
   }
   /* 匯出碼：JSON → UTF-8 → base64 */
-  function exportCode(obj) { return btoa(unescape(encodeURIComponent(JSON.stringify(obj)))); }
+  /* 匯出時拿掉圖片資料（匯入後會重新排隊畫圖），存檔碼才不會太長 */
+  function exportCode(obj) { return btoa(unescape(encodeURIComponent(JSON.stringify(obj, function (k, v) { return k === 'data' || k === 'prev' ? undefined : v; })))); }
   function importCode(code) { return JSON.parse(decodeURIComponent(escape(atob(String(code).trim())))); }
   return { get: get, set: set, del: del, exportCode: exportCode, importCode: importCode };
 })();
