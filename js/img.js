@@ -8,6 +8,15 @@ XX.ART = {
   aura: ['ordinary mortal', 'faint spiritual qi around the body', 'calm spiritual aura', 'radiant golden core aura',
     'majestic nascent soul aura', 'divine transcendent aura', 'heaven-shaking aura', 'aura of tribulation lightning', 'ascending immortal light']
 };
+/* 裸露過濾：外貌描述裡的裸露字眼直接刪掉，補上穿著完整後照樣畫（畫風前綴不動，乾淨的描述網址不變、舊圖不重畫） */
+XX.ART.nude = /\b(completely |fully |half[- ]?|semi[- ]?|partially )?(nude|nudity|naked|unclothed|undressed|topless|bottomless|shirtless|nsfw)\b|\b(bare|exposed|visible|uncovered) (breasts?|chest|nipples?|body|skin|torso|buttocks|butt|genitals?)\b|\b(breasts?|nipples?|genitals?|buttocks) (exposed|visible|bare|uncovered)\b|\b(nipples?|areolae?|genitals?|pubic( hair)?|vulva|penis|vagina)\b|\b(see[- ]?through|transparent|sheer)\b(?= (silk|gauze|fabric|cloth|clothes|clothing|dress|robes?|gown|veil|garment|top|blouse|shirt|skirt))|\b(wearing nothing|without (any )?cloth(es|ing)|no cloth(es|ing)|clothes (off|removed)|robe (slipping|falling) off\w*( (her|his|the) shoulders?)?)\b|全裸|半裸|赤裸|赤身裸體|赤身|裸體|裸露|裸身|裸|露點|露胸|露乳|乳頭|乳暈|下體|私處|一絲不掛|脫光|不穿衣服?|沒穿衣服|透明|透視|半透/gi;
+XX.ART.clean = function (t, item) {
+  t = String(t || ''); XX.ART.nude.lastIndex = 0;
+  if (!XX.ART.nude.test(t)) return t;
+  XX.ART.nude.lastIndex = 0;
+  t = t.replace(XX.ART.nude, '').replace(/\s*,(\s*,)+/g, ',').replace(/\s{2,}/g, ' ').replace(/^[\s,，、]+|[\s,，、]+$/g, '');
+  return item ? t : (t ? t + ', ' : '') + 'fully clothed, modest robes covering the body';
+};
 XX.img = (function () {
   var GAP = 3000, TIMEOUT = 300000, MAXTRY = 3, MAXLIMIT = 200, VER = 2;
   var q = [], busy = false, last = 0, onDone = null;
@@ -22,18 +31,18 @@ XX.img = (function () {
     var p = S.player;
     if (p.look_en) {
       var seedP = hash(p.name) + S.cult.realm;
-      var pr = [XX.ART.base, XX.ART.portrait, (p.gender === '女' ? 'young woman' : 'young man') + ', ' + p.look_en,
+      var pr = [XX.ART.base, XX.ART.portrait, (p.gender === '女' ? 'young woman' : 'young man') + ', ' + XX.ART.clean(p.look_en),
         p.race === '妖' ? p.form + ' yokai features' : '', XX.ART.aura[S.cult.realm] || ''].filter(Boolean).join(', ');
       need(p, 'img', url(pr, 512, 768, seedP), 'player', 384);
     }
     Object.keys(S.npcs).forEach(function (n) {
       var v = S.npcs[n]; if (!v.look || (XX.npcImg && XX.npcImg(n))) return;   /* 有預製立繪的固定人物不排外部生圖 */
-      var pr = [XX.ART.base, XX.ART.portrait, v.look].join(', ');
+      var pr = [XX.ART.base, XX.ART.portrait, XX.ART.clean(v.look)].join(', ');
       need(v, 'img', url(pr, 512, 768, hash(n)), 'npc:' + n, 384);
     });
     S.items.forEach(function (it) {
       if (it.cat !== '法器' || !it.look) return;
-      var pr = [XX.ART.base, XX.ART.item, it.look].join(', ');
+      var pr = [XX.ART.base, XX.ART.item, XX.ART.clean(it.look, 1)].join(', ');
       need(it, 'img', url(pr, 384, 384, hash(it.name)), 'item:' + it.name, 192);
     });
     pump();
