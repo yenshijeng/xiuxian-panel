@@ -72,6 +72,12 @@
         s = null; ST.del(key());
         toast('偵測到這個對話重新開始，舊角色已備份');
       }
+      /* 平台的「刪除」是清空整段對話、對話編號不變：畫面只剩開場白，存檔卻已經玩過（或是 10 分鐘前建立的舊存檔）→ 當成重新開始，舊角色備份起來 */
+      if (s && u === 0 && (s.uSeen === undefined ? Date.now() - (s.created || 0) > 600000 : s.uSeen > 0)) {
+        ST.set(key() + '~old~' + Date.now(), s); ST.del(key()); clearTimeout(bakT); post({ t: 'bak', conv: conv, code: '' });
+        s = null; toast('這個對話被清空重來了，舊角色已備份');
+      }
+      if (s && u > (s.uSeen | 0)) { s.uSeen = u; ST.set(key(), s); }
       if (s && s.runSig === undefined) { s.runSig = curRun; ST.set(key(), s); }   /* 舊存檔：認定是目前這一輪 */
       if (s) { S = E.migrate(s); XX.img.retryFailed(S); render(); arm(); XX.img.sync(S); checkEnd(); return; }
       S = null; render(); arm();
@@ -358,7 +364,7 @@
     $('mExp').onclick = function () { if (!S) return toast('沒有角色'); expCode(function (code) { $('mCode').value = code; $('mCode').select(); toast('存檔碼已產生，按「複製」帶走'); }); };
     $('mCopy').onclick = function () { copyBox($('mCode')); };
     $('mImp').onclick = function () {
-      try { var s = ST.importCode($('mCode').value); if (!s || !s.player) throw 0; s = impFix(s); s.conv = conv; s.runSig = curRun; S = s; save(); render(); closeModal(); toast('已匯入：' + s.player.name); }
+      try { var s = ST.importCode($('mCode').value); if (!s || !s.player) throw 0; s = impFix(s); s.conv = conv; s.runSig = curRun; s.uSeen = userCnt; S = s; save(); render(); closeModal(); toast('已匯入：' + s.player.name); }
       catch (e) { toast('存檔碼無法讀取'); }
     };
     $('mReset').onclick = function () {
@@ -372,7 +378,7 @@
         (last ? '<p><button class="btn pri" id="nsLast">沿用最近的角色：' + esc(last.name) + '</button></p>' : '') +
         '<p><button class="btn" id="nsImp">匯入存檔碼</button> <button class="btn" id="nsNew">重新創角</button></p>');
       if (last) $('nsLast').onclick = function () {
-        ST.get('conv:' + last.conv).then(function (s) { if (!s) return toast('找不到最近的存檔'); s.conv = conv; s.runSig = curRun; S = s; save(); render(); closeModal(); toast('已沿用：' + s.player.name); });
+        ST.get('conv:' + last.conv).then(function (s) { if (!s) return toast('找不到最近的存檔'); s.conv = conv; s.runSig = curRun; s.uSeen = userCnt; S = s; save(); render(); closeModal(); toast('已沿用：' + s.player.name); });
       };
       $('nsImp').onclick = openMenu;
       $('nsNew').onclick = openCreate;
@@ -446,7 +452,7 @@
   }
   function finishCreate() {
     var o = org();
-    S = E.create({ origin: cc.origin, name: cc.name, gender: cc.gender, root: cc.root, body: cc.body, form: cc.form, look: cc.look, outfit: cc.outfit }, conv);
+    S = E.create({ origin: cc.origin, name: cc.name, gender: cc.gender, root: cc.root, body: cc.body, form: cc.form, look: cc.look, outfit: cc.outfit }, conv); S.uSeen = 0;
     S.runSig = curRun;
     delete $('modal').dataset.lock; closeModal();
     save(); render();
