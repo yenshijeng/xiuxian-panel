@@ -1,9 +1,14 @@
 (function(){
-/* 滄瀾界修仙面板 載入器 v0.2：從異世界迷宮載入器 v1.3 分支；v0.2 同一對話重新開始時只看最後一則開場白之後 */
+/* 滄瀾界修仙面板 載入器 v0.3：改放 GitHub Pages，由版面規則的小片段載入；v0.3 存檔備份、對話 ID 黏著、載入失敗說明、站內換卡重載。v0.2：從異世界迷宮載入器 v1.3 分支；v0.2 同一對話重新開始時只看最後一則開場白之後 */
 if(window.XXS)return;
 var URL_='https://yenshijeng.github.io/xiuxian-panel/',SEEN='xx.embed.seen.v1',UIK='xx.embed.ui.v1',OPN='[['+'XXS]]',CLS='[['+'/XXS]]',TAILK='（以上是'+'面板狀態';
 function lg(k){try{return localStorage.getItem(k)}catch(e){return null}}
 function ls(k,v){try{localStorage.setItem(k,v)}catch(e){}}
+/* 存檔備份（面板的儲存空間被瀏覽器封鎖時用）：依對話 ID 存，最多 12 個，滿了丟最舊的 */
+var BAK='xx.bak.v1';function bakAll(){try{return JSON.parse(lg(BAK)||'{}')||{}}catch(e){return {}}}
+function bakGet(id){var a=bakAll(),b=id&&a[id];return b&&b.code||''}
+function bakPut(id,code){if(!id)return;var a=bakAll();if(!code){if(a[id]){delete a[id];try{localStorage.setItem(BAK,JSON.stringify(a))}catch(e){}}return}a[id]={at:Date.now(),code:code};var ks=Object.keys(a).sort(function(x,y){return a[y].at-a[x].at});while(ks.length>12)delete a[ks.pop()];
+for(var n=0;n<12;n++){try{localStorage.setItem(BAK,JSON.stringify(a));return}catch(e){ks=Object.keys(a).sort(function(x,y){return a[y].at-a[x].at});if(ks.length<=1)return;delete a[ks.pop()]}}}
 function djb(s){var h=5381;for(var i=0;i<s.length;i++)h=((h<<5)+h+s.charCodeAt(i))>>>0;return h}
 var waiting=false,wStart=0,gseen=0,ROLE=new window.URL(location.href).searchParams.get('roleId'),L0=window.luna,timer=null,gone=false,away=false,seen={},order=[],open=lg(UIK)!=='min',frame=null,root=null,histSig='',ready=false,wait={},armed=null;
 try{order=JSON.parse(lg(SEEN)||'[]')}catch(e){order=[]}
@@ -14,6 +19,7 @@ var CSS='#xx-root{position:fixed;z-index:9999;left:0;top:0;width:100%;height:100
 '#xx-root iframe{display:block;width:100%;height:100%;border:0;background:#12161a}'+
 '.xx-fab{min-width:58px;height:58px;padding:0 6px;border-radius:29px;background:#1a2026;border:2px solid #d8b46a;color:#d8b46a;font-size:22px;cursor:pointer;line-height:1}.xx-fab small{display:block;font-size:10px;color:#e6e1d6}'+
 '.xx-fab.xx-spin{animation:xxp 1.1s ease-in-out infinite}@keyframes xxp{0%,100%{box-shadow:0 0 0 0 rgba(216,180,106,.7)}50%{box-shadow:0 0 0 10px rgba(216,180,106,0)}}'+
+'.xx-fail{position:absolute;left:50%;top:40%;transform:translate(-50%,-50%);width:min(320px,86vw);background:#1a2026;border:1px solid #d8b46a;border-radius:10px;padding:14px;color:#e6e1d6;font:14px/1.6 system-ui,sans-serif;text-align:center}.xx-fail button{margin:8px 4px 0;background:#12161a;border:1px solid #d8b46a;color:#d8b46a;border-radius:8px;padding:6px 14px;font-size:14px;cursor:pointer}'+
 '@media (max-width:700px){#xx-root.xx-min{bottom:calc(90px + env(safe-area-inset-bottom,0px))}}';
 function inputEl(){var a=[].slice.call(document.querySelectorAll('textarea.uni-textarea-textarea'));return a.filter(function(el){return el.offsetParent!==null||el.getClientRects().length>0})[0]||a[0]||null}
 function ui(){if(!root)return;root.className=open?'':'xx-min';
@@ -22,7 +28,12 @@ var fab=root.querySelector('.xx-fab'),sec=waiting?Math.floor((Date.now()-wStart)
 if(fab){fab.style.display=open?'none':'block';fab.className='xx-fab'+(waiting?' xx-spin':'');fab.innerHTML=waiting?'⏳<small>'+sec+'s</small>':'☯<small>面板</small>'}}
 function wOn(){if(waiting)return;waiting=true;wStart=Date.now();ui();send({t:'busy',on:true})}
 function wOff(){if(!waiting)return;waiting=false;ui();send({t:'busy',on:false});setTimeout(histScan,200)}
-function setOpen(v){open=v;ls(UIK,v?'open':'min');ui()}
+function setOpen(v){open=v;ls(UIK,v?'open':'min');ui();if(v)watch()}
+/* 面板頁載不出來（例如網路擋住 github.io）時，不讓玩家卡在一片空白：顯示說明＋回聊天 */
+var wdT=0,failEl=null;function watch(){clearTimeout(wdT);if(ready)return;wdT=setTimeout(function(){if(ready||!open||!root)return;
+if(!failEl){failEl=document.createElement('div');failEl.className='xx-fail';failEl.innerHTML='面板載入不出來。<br>可能是網路連不到 github.io（面板放在那裡），或連線較慢。<br><button data-f="retry">重試</button><button data-f="back">回聊天</button>';root.appendChild(failEl)}
+failEl.style.display='block'},12000)}
+function failHide(){clearTimeout(wdT);if(failEl)failEl.style.display='none'}
 function send(m){try{frame.contentWindow.postMessage(Object.assign({lt:1},m),'*')}catch(e){}}
 function fill(text,go,keep,safe){var ta=inputEl();
 if(ta&&safe&&String(ta.value||'').trim()&&ta.value!==text)return '輸入框已有草稿，請先送出或清掉草稿再試';
@@ -79,32 +90,43 @@ function cvWalkI(ins,d,o){if(!ins||d>400)return;var n=ins.type&&(ins.type.name||
 function convVue(){try{var a=document.querySelector('#app'),r=a&&a.__vue_app__&&a.__vue_app__._instance;if(!r)return '';var o=[];cvWalkI(r,0,o);if(!o.length)return '';var v=o.filter(function(x){var el=x.subTree&&x.subTree.el;return el&&el.isConnected&&(!el.getClientRects||el.nodeType!==1||el.getClientRects().length>0)});var id=String((v[v.length-1]||o[o.length-1]).props.conversationId);if(id)window.__xxVueLast=id;return id}catch(e){return ''}}
 function netHook(){if(window.__xxNetHook)return;window.__xxNetHook=1;var P=XMLHttpRequest.prototype,O=P.open,S=P.send,re=/conversation[_-]?id["']?\s*[:=]\s*["']?([0-9a-f-]{36})/i;function rec(id){if(id){var cv=convVue()||window.__xxVueLast||'';window.__xxNet={id:id,vue:cv,at:Date.now()}}}P.open=function(m,u){this.__xxu=String(u||'');return O.apply(this,arguments)};P.send=function(b){var x=this,u=x.__xxu||'';try{if(u.indexOf('/role/loadConversation')>=0){var m=(u+' '+(typeof b==='string'?b:'')).match(re);if(m)rec(m[1])}else if(u.indexOf('/conversation/saveAndStartNew')>=0){x.addEventListener('load',function(){try{var t=String(x.responseText||''),j=JSON.parse(t),d=j&&(j.data||j.result)||{},id=d.conversationId||(t.match(re)||[])[1];rec(id)}catch(e){}})}}catch(e){}return S.apply(this,arguments)}}
 function convId(){var v=convVue(),n=window.__xxNet;if(n&&n.id&&n.vue===v)return n.id;return v}
-var cvLast=null,cvPrev='',cvN=0;function convWatch(force){if(!ready)return;var ai=msgs('.message-item.is-ai,[data-lt="message"][data-lt-role="ai"]').length;if(!ai)return;var id=convId(),w=welc(),u=(w.i>0?w.all.slice(w.i):w.all).filter(isUser).length,k=id+'|'+(u>0?1:0)+'|'+w.run;if(k!==cvPrev){cvPrev=k;cvN=0}cvN++;if(cvN<2)return;if(!force&&k===cvLast)return;cvLast=k;send({t:'conv',id:id,u:u,run:w.run})}
+/* 對話 ID 黏著：平台背景請求偶爾讓偵測到的 ID 跳回舊對話；畫面內容（開場白位置＋第一則玩家訊息）沒變且訊息只增不減時，不接受 ID 變更 */
+var stick=null;function convFp(w){var us=(w.i>0?w.all.slice(w.i):w.all).filter(isUser);return w.run+'|'+(us.length?djb(userText(us[0]).slice(0,200)):'0')}
+function stickId(id,w,u){var fp=convFp(w);if(!stick||!id){if(id)stick={id:id,fp:fp,u:u};return id}
+if(id===stick.id){stick.fp=fp;stick.u=u;return id}
+if(u>0&&fp===stick.fp&&u>=stick.u){stick.u=u;return stick.id}
+stick={id:id,fp:fp,u:u};return id}
+var cvLast=null,cvPrev='',cvN=0;function convWatch(force){if(!ready)return;var ai=msgs('.message-item.is-ai,[data-lt="message"][data-lt-role="ai"]').length;if(!ai)return;var w=welc(),u=(w.i>0?w.all.slice(w.i):w.all).filter(isUser).length,id=stickId(convId(),w,u),k=id+'|'+(u>0?1:0)+'|'+w.run;if(k!==cvPrev){cvPrev=k;cvN=0}cvN++;if(cvN<2)return;if(!force&&k===cvLast)return;cvLast=k;send({t:'conv',id:id,u:u,run:w.run,bak:bakGet(id)})}
 function onMsg(e){var d=e.data;if(!d||d.lt!==1||!frame||e.source!==frame.contentWindow)return;
-if(d.t==='hello'){ready=true;cvLast=null;histSig='';setTimeout(histScan,300);setTimeout(function(){convWatch(true)},1200)}
+if(d.t==='hello'){ready=true;failHide();cvLast=null;histSig='';setTimeout(histScan,300);setTimeout(function(){convWatch(true)},1200)}
 else if(d.t==='min')setOpen(false);
+else if(d.t==='bak')bakPut(d.conv,d.code);
 else if(d.t==='fill')send({t:'fillres',s:fill(d.text,d.send,d.keep,d.safe)});
 else if(d.t==='arm'){armed=d.off?null:{obj:d.obj,tail:d.tail,pool:Array.isArray(d.pool)?d.pool:[],lk:Array.isArray(d.lk)?d.lk:[],mx:d.mx|0||6}}
 else if(d.t==='ingested'){delete wait[d.id];if(d.status==='later')return;mark(d.id)}}
 window.addEventListener('message',onMsg);
-function dispose(){if(gone)return;gone=true;clearInterval(timer);window.removeEventListener('message',onMsg);armed=null;try{if(L0&&L0.beforeSend)L0.beforeSend(null)}catch(e){}try{root&&root.remove()}catch(e){}if(window.XXS&&window.XXS.dispose===dispose)delete window.XXS}
+/* 站內換到另一張卡：新卡的載入片段在舊載入器還在時就跑過了（看到 XXS 就跳過），這裡幫它重跑一次 */
+function rearm(){var n=0,t=setInterval(function(){if(window.XXS||window.SIMP||++n>40){clearInterval(t);return}
+var im=[].slice.call(document.querySelectorAll('img[onerror*="XX_LOADER"],img[onerror*="SIM_MODE"]')).filter(function(i){var p=i.parentElement;return i.isConnected&&p&&p.getClientRects().length>0});
+if(!im.length)return;clearInterval(t);var i=im[im.length-1],h=i.getAttribute('onerror');i.removeAttribute('onerror');i.setAttribute('onerror',h);i.src='data:,'+Date.now()},500)}
+function dispose(){if(gone)return;gone=true;try{var ld=document.getElementById('xx-ld');if(ld)ld.remove()}catch(e){}clearInterval(timer);window.removeEventListener('message',onMsg);armed=null;try{if(L0&&L0.beforeSend)L0.beforeSend(null)}catch(e){}try{root&&root.remove()}catch(e){}if(window.XXS&&window.XXS.dispose===dispose)delete window.XXS}
 var st=document.createElement('style');st.textContent=CSS;document.head.appendChild(st);
 root=document.createElement('div');root.id='xx-root';
 root.innerHTML='<button class="xx-fab" data-a="open"></button>';
 frame=document.createElement('iframe');frame.setAttribute('title','xiuxian-panel');frame.src=URL_+(URL_.indexOf('?')<0?'?':'&')+'_='+Date.now();
 root.insertBefore(frame,root.firstChild);
-root.addEventListener('click',function(e){var a=e.target.closest('[data-a]');if(a)setOpen(true)});
-document.body.appendChild(root);ui();try{netHook()}catch(e){}
-window.XXS={ver:'0.2',dispose:dispose};
+root.addEventListener('click',function(e){var f=e.target.closest('[data-f]');if(f){failHide();if(f.getAttribute('data-f')==='back')setOpen(false);else{frame.src=URL_+(URL_.indexOf('?')<0?'?':'&')+'_='+Date.now();watch()}return}var a=e.target.closest('[data-a]');if(a)setOpen(true)});
+document.body.appendChild(root);ui();if(open)watch();try{netHook()}catch(e){}
+window.XXS={ver:'0.3',dispose:dispose};
 try{if(window.luna){
 if(typeof luna.beforeSend==='function')luna.beforeSend(function(t){try{
 if(typeof t!=='string'||!t.trim()||t.indexOf(OPN)>=0||!armed)return t;
 var L=loreAdd(armed,t),out=t+'\n\n'+OPN+JSON.stringify(L.obj)+CLS+armed.tail;send({t:'consumed',lore:L.keys});wOn();return out}catch(e){return t}});
 if(typeof luna.on==='function')luna.on('dispose',dispose);
-if(typeof luna.on==='function')try{luna.on('conversation:switch',function(){cvLast=null;histSig='';setTimeout(function(){convWatch(true);histScan()},600)})}catch(e){}
+if(typeof luna.on==='function')try{luna.on('conversation:switch',function(){stick=null;cvLast=null;histSig='';setTimeout(function(){convWatch(true);histScan()},600)})}catch(e){}
 if(typeof luna.on==='function')luna.on('message:done',function(){wOff();setTimeout(function(){try{scan();histScan()}catch(e){}},300)})}}catch(e){}
 function thinking(){try{var L=document.querySelectorAll('uni-text span');for(var i=L.length-1;i>=0;i--){if((L[i].textContent||'').trim()==='思考'+'中')return true}}catch(e){}return false}
-timer=setInterval(function(){try{var r=new window.URL(location.href).searchParams.get('roleId');if(r&&ROLE&&r!==ROLE){dispose();return}
+timer=setInterval(function(){try{var r=new window.URL(location.href).searchParams.get('roleId');if(r&&ROLE&&r!==ROLE){dispose();rearm();return}
 if(!r){if(!away){away=true;if(root)root.style.display='none'}return}
 if(away){away=false;cvLast=null;histSig=''}
 if(root)root.style.display=location.pathname.indexOf('historySelect')<0?'':'none';
