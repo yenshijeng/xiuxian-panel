@@ -169,3 +169,5 @@ h4 small{color:var(--dim);font-weight:400}
 .npc-dead>summary::-webkit-details-marker{display:none}
 #quests li[data-quest]{cursor:pointer}
 #quests li[data-quest]:hover{color:var(--gold)}
+#items .cell[data-item]{cursor:pointer}
+#items .cell[data-item]:hover{border-color:var(--gold)}

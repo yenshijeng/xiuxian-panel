@@ -253,7 +253,7 @@ XX.engine = (function () {
           else { var nm = addItem(s, e); if (nm) notes.push('得到' + nm); }
           break;
         case 'use':
-          var it = s.items.filter(function (i) { return i.name === e.name; })[0];
+          var it = findItem(s, e.name);
           if (!it) { log(s, '（帳上沒有' + e.name + '，略過）'); break; }
           var u = Math.max(1, parseInt(e.n, 10) || 1); it.n -= u;
           if (it.n <= 0) s.items.splice(s.items.indexOf(it), 1);
@@ -383,6 +383,16 @@ XX.engine = (function () {
   }
 
   /* ---------- 送給 AI ---------- */
+  /* 用掉物品時名稱比對：先找一字不差；找不到就拿掉《》、數量詞後比對包含關係，只對上一個才算 */
+  function findItem(s, name) {
+    name = String(name || '');
+    var it = s.items.filter(function (i) { return i.name === name; })[0];
+    if (it) return it;
+    var k = name.replace(/[《》「」\s]/g, '').replace(/^[一二三兩幾數]?[顆枚張粒瓶個件把塊]/, '');
+    if (k.length < 2) return null;
+    var hit = s.items.filter(function (i) { var n = i.name.replace(/[《》\s]/g, ''); return n === k || n.indexOf(k) >= 0 || k.indexOf(n) >= 0; });
+    return hit.length === 1 ? hit[0] : null;
+  }
   function compact(s) {
     var p = s.player;
     var o = {
@@ -401,6 +411,11 @@ XX.engine = (function () {
     o['境界規則'] = '境界只由玩家按面板的【突破】擲骰決定；劇情不得自行寫玩家突破成功，走到可以突破時寫到準備就緒為止';
     var aq = s.quests.filter(function (q) { return !q.done; }).slice(0, 8).map(function (q) { return q.name; });
     if (aq.length) { o['進行中任務'] = aq; o['任務規則'] = '任務完成或放棄時，用上面同一個名稱送 quest 事件並帶 done:true'; }
+    /* 隨身物品：讓 AI 用掉物品時挑得到正確名稱（消耗品排前面，最多 12 項） */
+    var ord = { '丹藥': 0, '符籙': 1, '材料': 2, '法器': 3, '雜物': 4 };
+    var inv = s.items.slice().sort(function (a, b) { return (ord[a.cat] == null ? 9 : ord[a.cat]) - (ord[b.cat] == null ? 9 : ord[b.cat]); })
+      .slice(0, 12).map(function (i) { return i.name + (i.n > 1 ? '×' + i.n : ''); });
+    if (inv.length) { o['隨身物品'] = inv; o['物品規則'] = '用掉、交出或遺失物品時，從隨身物品清單挑同一個名稱送 use；清單上沒有的東西，{{user}}就沒有'.replace('{{user}}', '玩家'); }
     if (s.fix) o['上回合更正'] = s.fix;
     if (s.dead) o['狀態'] = '已死亡';
     return o;
@@ -425,6 +440,6 @@ XX.engine = (function () {
     atBottleneck: atBottleneck, yearRate: yearRate, timeLabel: timeLabel, nextEvent: nextEvent, rollRoot: rollRoot,
     create: create, migrate: migrate, apply: apply, resolvePending: resolvePending,
     canCultivate: canCultivate, train: train, maxSeclude: maxSeclude, seclude: seclude,
-    breakRate: breakRate, breakthrough: breakthrough, compact: compact, pool: pool, log: log
+    breakRate: breakRate, breakthrough: breakthrough, compact: compact, pool: pool, log: log, findItem: findItem
   };
 })();

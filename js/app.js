@@ -280,7 +280,7 @@
     var its = S.items.filter(function (i) { return i.cat === itemTab; });
     $('items').innerHTML = its.length ? its.map(function (i) {
       var isrc = XX.img.src(i.img);
-      return '<div class="cell' + (isrc ? ' has-img' : '') + '"' + (isrc ? ' style="background-image:url(' + esc(isrc) + ')" data-zoom="' + esc(isrc) + '"' : '') + ' data-tip="' + esc(i.name + '：' + (i.desc || '') + (i.from ? '（' + i.from + '）' : '')) + '"><b>' + esc(i.name) + '</b>' + (i.n > 1 ? '<i>×' + i.n + '</i>' : '') + '</div>';
+      return '<div class="cell' + (isrc ? ' has-img' : '') + '" data-item="' + esc(i.name) + '"' + (isrc ? ' style="background-image:url(' + esc(isrc) + ')"' : '') + ' data-tip="' + esc(i.name + '：' + (i.desc || '') + (i.from ? '（' + i.from + '）' : '') + '（點一下可以扣除或丟棄）') + '"><b>' + esc(i.name) + '</b>' + (i.n > 1 ? '<i>×' + i.n + '</i>' : '') + '</div>';
     }).join('') : '<div class="none">空</div>';
 
     var qs = S.quests.filter(function (q) { return !q.done; });
@@ -303,6 +303,25 @@
     }
     $('qDone').onclick = function () { end('完成'); };
     $('qGiveUp').onclick = function () { end('放棄'); };
+  });
+  /* 物品手動處理：AI 漏扣時玩家自己扣掉或丟棄；下回合告訴 AI */
+  $('items').addEventListener('click', function (e) {
+    var c = e.target.closest('[data-item]'); if (!c || !S) return;
+    var it = S.items.filter(function (x) { return x.name === c.dataset.item; })[0]; if (!it) return;
+    var isrc = XX.img.src(it.img);
+    modal('<h3>🎒 ' + esc(it.name) + (it.n > 1 ? ' ×' + it.n : '') + '</h3>' +
+      (isrc ? '<img class="npc-pic" src="' + esc(isrc) + '" data-zoom="' + esc(isrc) + '" alt="">' : '') +
+      (it.desc ? '<p>' + esc(it.desc) + '</p>' : '') + (it.from ? '<p class="small">來源：' + esc(it.from) + '</p>' : '') +
+      '<p class="small">劇情裡已經用掉、面板卻沒扣，可以在這裡手動扣除。下一回合會告訴 AI。</p>' +
+      '<div class="nav"><button class="btn" data-a="close">取消</button><button class="btn" id="iDrop">全部丟棄</button><button class="btn pri" id="iUse">扣除 1 個</button></div>');
+    function done(n, how) {
+      it.n -= n; if (it.n <= 0) S.items.splice(S.items.indexOf(it), 1);
+      S.fix = (S.fix ? S.fix + '；' : '') + '玩家在面板上' + how + '「' + it.name + '」' + (how === '扣除' ? '×' + n + '（劇情中已用掉）' : '') + '，不必再送這件物品的 use 事件';
+      E.log(S, how + it.name + (n > 1 ? '×' + n : '') + '（手動）');
+      save(); render(); closeModal(); toast(how + '：' + it.name);
+    }
+    $('iUse').onclick = function () { done(1, '扣除'); };
+    $('iDrop').onclick = function () { done(it.n, '丟棄'); };
   });
   $('itemTabs').addEventListener('click', function (e) {
     var b = e.target.closest('[data-tab]'); if (b) { itemTab = b.dataset.tab; render(); }
