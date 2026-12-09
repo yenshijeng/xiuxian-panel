@@ -17,7 +17,15 @@
     else if (d.t === 'events') onEvents(d);
     else if (d.t === 'consumed') onConsumed(d.lore || []);
     else if (d.t === 'fillres') { if (d.s && d.s.indexOf('已送出') < 0) toast(d.s); }
+    else if (typeof d.t === 'string' && d.t.indexOf('model:') === 0 && window.LTModelUI) LTModelUI.handle(d);
   });
+  /* 頂欄的 AI 模型按鈕（共用模組 js/lt-model-ui.js，宿主端 loader/lt-model.js） */
+  if (window.LTModelUI && !DEMO) LTModelUI.init({ post: post, mount: document.querySelector('.t-tools'), before: document.querySelector('.t-tools [data-a="menu"]'), toast: function (t) { toast(t); }, busy: function () { return busy; }, recommend: [
+    { family: 'Claude Opus 5.5', line: '凌波', note: '最聰明，劇情與記帳最穩，點數最高' },
+    { family: 'Claude Sonnet 4.5', line: '凌波', note: '平台預設，品質與點數平衡' },
+    { family: 'Gemini 3.8 Flash', line: '曙光', note: '點數低、記帳準，實測多件事與錢不夠都處理正確' },
+    { family: 'DeepSeek V4 Flash', line: '凌波', note: '最省點數，長時間遊玩首選，無限卡可用' }
+  ] });
 
   /* ---------- 存檔 ---------- */
   function key() { return 'conv:' + (conv || 'none'); }

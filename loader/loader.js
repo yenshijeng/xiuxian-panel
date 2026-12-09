@@ -1,5 +1,5 @@
 (function(){
-/* 滄瀾界修仙面板 載入器 v0.3：改放 GitHub Pages，由版面規則的小片段載入；v0.3 存檔備份、對話 ID 黏著、載入失敗說明、站內換卡重載。v0.2：從異世界迷宮載入器 v1.3 分支；v0.2 同一對話重新開始時只看最後一則開場白之後 */
+/* 滄瀾界修仙面板 載入器 v0.5：v0.5 載入 lt-model.js，面板頂欄可直接換 AI 模型（代點平台的選模型頁，選模型頁期間暫停掃描對話）。v0.3：改放 GitHub Pages，由版面規則的小片段載入；v0.3 存檔備份、對話 ID 黏著、載入失敗說明、站內換卡重載。v0.2：從異世界迷宮載入器 v1.3 分支；v0.2 同一對話重新開始時只看最後一則開場白之後 */
 if(window.XXS)return;
 var URL_='https://yenshijeng.github.io/xiuxian-panel/',SEEN='xx.embed.seen.v1',UIK='xx.embed.ui.v1',OPN='[['+'XXS]]',CLS='[['+'/XXS]]',TAILK='（以上是'+'面板狀態';
 function lg(k){try{return localStorage.getItem(k)}catch(e){return null}}
@@ -44,7 +44,8 @@ if(go){var clk=function(){var b=document.querySelector('[data-lt="send"]');if(b)
 if(!keep)setOpen(false);return '已填入輸入框，請按送出'}
 /* AI 事件區塊 */
 var RX=/"protocol"\s*:\s*"xiuxian\/v1"/;
-function scan(){if(!ready)return;
+function mpage(){return !!(window.LTModel&&LTModel.busyPage())||location.pathname.indexOf('modelSelect')>=0}
+function scan(){if(!ready||mpage())return;
 var nodes=[].slice.call(document.querySelectorAll('pre code,.xx-ev')).filter(function(c){return !root.contains(c)});
 var W=welc().el;
 nodes.forEach(function(c){var t=c.textContent||'';if(t.indexOf(OPN)>=0)return;if(!RX.test(t)&&!((' '+(c.className||'')+' ').indexOf(' language-xxs ')>=0&&/"type"\s*:/.test(t)))return;
@@ -79,7 +80,7 @@ var run='';if(i>0){var pv=all[i-1];run=String(djb(((pv.querySelector('.message-b
 function before(m,w){return !!(w&&m&&m!==w&&(m.compareDocumentPosition(w)&Node.DOCUMENT_POSITION_FOLLOWING))}
 function userText(m){var rt=m.querySelector('.message-bubble')||m,t=(rt.innerText||'').trim(),i=t.indexOf(OPN);if(i>=0)t=t.slice(0,i);i=t.indexOf(TAILK);if(i>=0)t=t.slice(0,i);return t.replace(/🧭\s*已附面板狀態/g,'').trim()}
 /* 整段對話：最近 40 則交給面板畫劇情串流 */
-function histScan(){if(!ready)return;
+function histScan(){if(!ready||mpage())return;
 var w=welc(),all=w.i>0?w.all.slice(w.i):w.all;
 var items=[];all.slice(-40).forEach(function(m){if(isUser(m)){var t=userText(m);if(t)items.push({r:'u',t:t})}else{var b=parseMsg(m);if(b.length)items.push({r:'a',b:b})}});
 var sig=djb(JSON.stringify(items))+':'+items.length;
@@ -97,9 +98,10 @@ function stickId(id,w,u){var fp=convFp(w);if(!stick||!id){if(id)stick={id:id,fp:
 if(id===stick.id){stick.fp=fp;stick.u=u;return id}
 if(u>0&&fp===stick.fp&&u>=stick.u){stick.u=u;return stick.id}
 stick={id:id,fp:fp,u:u};return id}
-var cvLast=null,cvPrev='',cvN=0;function convWatch(force){if(!ready)return;var ai=msgs('.message-item.is-ai,[data-lt="message"][data-lt-role="ai"]').length;if(!ai)return;var w=welc(),u=(w.i>0?w.all.slice(w.i):w.all).filter(isUser).length,id=stickId(convId(),w,u),k=id+'|'+(u>0?1:0)+'|'+w.run;if(k!==cvPrev){cvPrev=k;cvN=0}cvN++;if(cvN<2)return;if(!force&&k===cvLast)return;cvLast=k;send({t:'conv',id:id,u:u,run:w.run,bak:bakGet(id)})}
+var cvLast=null,cvPrev='',cvN=0;function convWatch(force){if(!ready||mpage())return;var ai=msgs('.message-item.is-ai,[data-lt="message"][data-lt-role="ai"]').length;if(!ai)return;var w=welc(),u=(w.i>0?w.all.slice(w.i):w.all).filter(isUser).length,id=stickId(convId(),w,u),k=id+'|'+(u>0?1:0)+'|'+w.run;if(k!==cvPrev){cvPrev=k;cvN=0}cvN++;if(cvN<2)return;if(!force&&k===cvLast)return;cvLast=k;send({t:'conv',id:id,u:u,run:w.run,bak:bakGet(id)})}
 function onMsg(e){var d=e.data;if(!d||d.lt!==1||!frame||e.source!==frame.contentWindow)return;
-if(d.t==='hello'){ready=true;failHide();cvLast=null;histSig='';setTimeout(histScan,300);setTimeout(function(){convWatch(true)},1200)}
+if(typeof d.t==='string'&&d.t.indexOf('model:')===0){if(window.LTModel)LTModel.handle(d);else send({t:d.t==='model:pick'?'model:res':d.t,ok:false,err:'模型切換模組還沒載入，請稍後再試'});return}
+if(d.t==='hello'){ready=true;failHide();cvLast=null;histSig='';setTimeout(function(){if(window.LTModel)LTModel.handle({t:'model:cur?'})},800);setTimeout(histScan,300);setTimeout(function(){convWatch(true)},1200)}
 else if(d.t==='min')setOpen(false);
 else if(d.t==='bak')bakPut(d.conv,d.code);
 else if(d.t==='fill')send({t:'fillres',s:fill(d.text,d.send,d.keep,d.safe)});
@@ -118,7 +120,10 @@ frame=document.createElement('iframe');frame.setAttribute('title','xiuxian-panel
 root.insertBefore(frame,root.firstChild);
 root.addEventListener('click',function(e){var f=e.target.closest('[data-f]');if(f){failHide();if(f.getAttribute('data-f')==='back')setOpen(false);else{frame.src=URL_+(URL_.indexOf('?')<0?'?':'&')+'_='+Date.now();watch()}return}var a=e.target.closest('[data-a]');if(a)setOpen(true)});
 document.body.appendChild(root);ui();if(open)watch();try{netHook()}catch(e){}
-window.XXS={ver:'0.4',dispose:dispose};
+/* 模型切換模組（共用檔，宿主端） */
+function ltmAttach(){if(window.LTModel)LTModel.attach({send:send,hide:function(){setOpen(false)}})}
+if(window.LTModel)ltmAttach();else{var lm=document.createElement('script');lm.src=URL_+'loader/lt-model.js?_='+Math.floor(Date.now()/600000);lm.onload=ltmAttach;document.head.appendChild(lm)}
+window.XXS={ver:'0.5',dispose:dispose};
 try{if(window.luna){
 if(typeof luna.beforeSend==='function')luna.beforeSend(function(t){try{
 if(typeof t!=='string'||!t.trim()||t.indexOf(OPN)>=0||!armed)return t;
@@ -133,5 +138,5 @@ if(away){away=false;cvLast=null;histSig=''}
 if(root)root.style.display=location.pathname.indexOf('historySelect')<0?'':'none';
 if(!root.isConnected){dispose();return}
 var g=document.body.innerText.indexOf('正在'+'回覆')>=0||thinking()||!!document.querySelector('[data-lt="send"].is-stop');if(g){gseen=Date.now();wOn()}else if(waiting&&Date.now()-gseen>2500&&Date.now()-wStart>3000)wOff();if(waiting)ui();
-if(!document.hidden){scan();histScan();convWatch()}}catch(e){}},1000);
+if(!document.hidden&&!mpage()){scan();histScan();convWatch();if(window.LTModel)LTModel.tick()}}catch(e){}},1000);
 })();

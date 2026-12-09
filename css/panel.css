@@ -1,6 +1,7 @@
 :root{
   --bg:#12161a;--pane:#1a2026;--pane2:#212930;--line:#2f3a43;
   --ink:#e6e1d6;--dim:#9aa3a8;--jade:#6fbf9f;--gold:#d8b46a;--red:#d9645a;
+  --ltm-bg:var(--pane);--ltm-pane:var(--pane2);--ltm-line:var(--line);--ltm-ink:var(--ink);--ltm-dim:var(--dim);--ltm-accent:var(--gold);
   --serif:"Noto Serif TC","Source Han Serif TC","PMingLiU",serif;
 }
 *{box-sizing:border-box}
