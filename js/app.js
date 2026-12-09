@@ -2,7 +2,7 @@
 (function () {
   var E = XX.engine, ST = XX.store;
   var DEMO = window.parent === window || /[?&]demo=1/.test(location.search);
-  var TAIL = '\n（以上是面板狀態，以此為準；時空列照抄時間與地點。這回合只要有花用或得到靈石物品、換地點、新人物登場、時間經過，就要在正文後輸出 xxs 區塊。）';
+  var TAIL = '\n（以上是面板狀態，以此為準；時空列照抄時間與地點。這回合只要有花用或得到靈石物品、換地點、新人物登場、時間經過，就要在正文後輸出 xxs 區塊；同一回合有幾件事就依序列幾個事件，不要只記一件。）';
   var S = null, conv = '', userCnt = 0, busy = false, hist = [], itemTab = '丹藥', turn = 0, recent = {};
   var $ = function (id) { return document.getElementById(id); };
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
