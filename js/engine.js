@@ -208,7 +208,7 @@ XX.engine = (function () {
       broke = true;
       notes.push('靈石不足，交易不成立');
       log(s, '靈石不足（身上' + (s.stones + gain) + '，要付' + spend + '），交易沒有成立。');
-      s.fix = '上回合要付' + spend + '靈石，但玩家只有' + (s.stones + gain) + '，交易沒有成立，花費與買到的東西都沒有入帳；這回合先把劇情接回來，例如對方發現錢不夠、把東西收回，再繼續。';
+      s.fix = (s.fix ? s.fix + '；' : '') + '上回合要付' + spend + '靈石，但玩家只有' + (s.stones + gain) + '，交易沒有成立，花費與買到的東西都沒有入帳；這回合先把劇情接回來，例如對方發現錢不夠、把東西收回，再繼續。';
     }
     (events || []).forEach(function (e) {
       if (!e || !e.type || s.dead) return;
@@ -398,6 +398,9 @@ XX.engine = (function () {
       .sort(function (a, b) { return (s.npcs[b].upd || 0) - (s.npcs[a].upd || 0); }).slice(0, 8)
       .map(function (n) { var v = s.npcs[n]; return n + '＠' + (v.where || '不明') + (v.plan ? '；' + v.plan : ''); });
     if (rec.length) o['人物動向'] = rec;
+    o['境界規則'] = '境界只由玩家按面板的【突破】擲骰決定；劇情不得自行寫玩家突破成功，走到可以突破時寫到準備就緒為止';
+    var aq = s.quests.filter(function (q) { return !q.done; }).slice(0, 8).map(function (q) { return q.name; });
+    if (aq.length) { o['進行中任務'] = aq; o['任務規則'] = '任務完成或放棄時，用上面同一個名稱送 quest 事件並帶 done:true'; }
     if (s.fix) o['上回合更正'] = s.fix;
     if (s.dead) o['狀態'] = '已死亡';
     return o;
@@ -422,6 +425,6 @@ XX.engine = (function () {
     atBottleneck: atBottleneck, yearRate: yearRate, timeLabel: timeLabel, nextEvent: nextEvent, rollRoot: rollRoot,
     create: create, migrate: migrate, apply: apply, resolvePending: resolvePending,
     canCultivate: canCultivate, train: train, maxSeclude: maxSeclude, seclude: seclude,
-    breakRate: breakRate, breakthrough: breakthrough, compact: compact, pool: pool
+    breakRate: breakRate, breakthrough: breakthrough, compact: compact, pool: pool, log: log
   };
 })();

@@ -270,9 +270,25 @@
 
     var qs = S.quests.filter(function (q) { return !q.done; });
     $('quests').innerHTML = qs.length ? qs.map(function (q) {
-      return '<li data-tip="' + esc(q.note || '') + '">' + esc(q.name) + ' <small>' + esc(q.stage || '') + '</small></li>';
+      return '<li data-quest="' + esc(q.name) + '" data-tip="' + esc((q.note ? q.note + '　' : '') + '（點一下可以標為完成或放棄）') + '">' + esc(q.name) + ' <small>' + esc(q.stage || '') + '</small></li>';
     }).join('') : '<li class="empty">目前沒有</li>';
   }
+  /* 任務手動結案：AI 漏送完成事件時，玩家自己收掉；下回合告訴 AI */
+  $('quests').addEventListener('click', function (e) {
+    var li = e.target.closest('[data-quest]'); if (!li || !S) return;
+    var q = S.quests.filter(function (x) { return x.name === li.dataset.quest && !x.done; })[0]; if (!q) return;
+    modal('<h3>📜 ' + esc(q.name) + '</h3>' + (q.note ? '<p>' + esc(q.note) + '</p>' : '') +
+      '<p class="small">劇情裡已經結束、面板卻沒收掉時，可以在這裡手動結案。下一回合會告訴 AI。</p>' +
+      '<div class="nav"><button class="btn" data-a="close">取消</button><button class="btn" id="qGiveUp">放棄</button><button class="btn pri" id="qDone">完成</button></div>');
+    function end(how) {
+      q.done = true; q.end = how;
+      S.fix = (S.fix ? S.fix + '；' : '') + '玩家把任務「' + q.name + '」標為' + how + '，不必再送這個任務的事件';
+      E.log(S, how + '任務：' + q.name + '（手動）');
+      save(); render(); closeModal(); toast(how + '：' + q.name);
+    }
+    $('qDone').onclick = function () { end('完成'); };
+    $('qGiveUp').onclick = function () { end('放棄'); };
+  });
   $('itemTabs').addEventListener('click', function (e) {
     var b = e.target.closest('[data-tab]'); if (b) { itemTab = b.dataset.tab; render(); }
   });

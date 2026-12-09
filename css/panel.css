@@ -166,3 +166,5 @@ h4 small{color:var(--dim);font-weight:400}
 .npc-dead[open]>summary::before{content:'▾ '}
 .npc.gone{opacity:.6;filter:grayscale(.7)}
 .npc-dead>summary::-webkit-details-marker{display:none}
+#quests li[data-quest]{cursor:pointer}
+#quests li[data-quest]:hover{color:var(--gold)}
