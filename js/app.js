@@ -53,7 +53,7 @@
     var pool = E.pool(S).filter(function (p) { return !(recent[p.k] && turn - recent[p.k] < 3); });
     post({ t: 'arm', obj: E.compact(S), tail: TAIL, pool: pool, lk: [], mx: 6, fm: faceMap() });
   }
-  function onConsumed(keys) { turn++; keys.forEach(function (k) { recent[k] = turn; }); if (S && S.world.news.length) { S.world.news = []; save(); } else arm(); }
+  function onConsumed(keys) { turn++; keys.forEach(function (k) { recent[k] = turn; }); if (S && (S.world.news.length || S.fix)) { S.world.news = []; delete S.fix; save(); } else arm(); }
   function faceMap() { return {}; } /* M6 通用頭像上線後填 */
 
   /* run：同一個對話裡「重新開始」後，開場白前一則訊息的雜湊（第一輪是空字串）。
@@ -161,7 +161,7 @@
         if (m) h += '<p class="d">' + face(m[1]) + '<span><span class="nm">' + esc(m[1]) + '</span>' + esc(m[2]) + '</span></p>';
         else h += '<p>' + esc(b.t) + '</p>';
       }
-      else if (b.k === 'btn') btns += '<button data-send="' + esc(b.s) + '">' + esc(b.t) + '</button>';
+      else if (b.k === 'btn') btns += '<button data-send="' + esc(b.s) + '" title="' + esc(b.s) + '">' + esc(b.t) + '</button>';
       else if (b.k === 'col') h += '<details><summary>' + esc(b.h || '展開') + '</summary><div style="white-space:pre-wrap">' + esc(b.t) + '</div></details>';
       else if (b.k === 'hr') h += '<hr>';
       else h += '<p>' + esc(b.t).replace(/\n/g, '<br>') + '</p>';
@@ -180,7 +180,8 @@
     if (atBottom || renderStream.first !== false) { box.scrollTop = box.scrollHeight; renderStream.first = false; }
   }
   $('stream').addEventListener('click', function (e) {
-    var b = e.target.closest('[data-send]'); if (b) sendText(b.dataset.send);
+    var b = e.target.closest('[data-send]'); if (!b) return;
+    if (btnSend()) sendText(b.dataset.send); else draft(b.dataset.send);   /* 預設直接送出；關掉後改成先填進輸入框 */
   });
 
   /* ---------- 三欄 ---------- */
@@ -355,6 +356,7 @@
     if (c && c.pd) { c.data = c.pd; delete c.pd; c.st = 'ok'; }
     return s;
   }
+  function btnSend() { try { return localStorage.getItem('xx-btnsend') !== '0'; } catch (e) { return true; } }
   function bgOn() { try { return localStorage.getItem('xx-bg') !== '0'; } catch (e) { return true; } }
   function setBg(on) { try { localStorage.setItem('xx-bg', on ? '1' : '0'); } catch (e) {} document.body.classList.toggle('nobg', !on); }
   setBg(bgOn());
@@ -364,9 +366,11 @@
       '<textarea id="mCode" rows="5" style="width:100%;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:6px" placeholder="存檔碼"></textarea>' +
       '<p class="small">存檔跟著這個對話。換新對話時可以用匯入接續。</p>' +
       '<p><label class="ck"><input type="checkbox" id="mArt"' + (S && S.opt && S.opt.art === false ? '' : ' checked') + '> 自動畫人物立繪與法器圖（免費生圖服務，忙線時會慢慢補）</label></p>' +
+      '<p><label class="ck"><input type="checkbox" id="mBtn"' + (btnSend() ? ' checked' : '') + '> 劇情選項按了直接送出（不勾：先填進輸入框，可以改了再送）</label></p>' +
       '<p><label class="ck"><input type="checkbox" id="mBg"' + (bgOn() ? ' checked' : '') + '> 劇情區底圖（覺得太花或手機太慢可以關掉）</label></p>' +
       '<p><button class="btn" id="mReset" style="border-color:var(--red);color:var(--red)">刪除這個對話的角色，重新創角</button></p>');
     $('mArt').onchange = function () { if (!S) return; S.opt.art = this.checked; save(); toast(this.checked ? '已開啟自動配圖' : '已關閉自動配圖'); };
+    $('mBtn').onchange = function () { try { localStorage.setItem('xx-btnsend', this.checked ? '1' : '0'); } catch (e) {} toast(this.checked ? '選項按了直接送出' : '選項會先填進輸入框，可以改了再送'); };
     $('mBg').onchange = function () { setBg(this.checked); toast(this.checked ? '已開啟底圖' : '已關閉底圖'); };
     $('mExp').onclick = function () { if (!S) return toast('沒有角色'); expCode(function (code) { $('mCode').value = code; $('mCode').select(); toast('存檔碼已產生，按「複製」帶走'); }); };
     $('mCopy').onclick = function () { copyBox($('mCode')); };

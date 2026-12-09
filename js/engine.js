@@ -201,6 +201,15 @@ XX.engine = (function () {
   function apply(s, events) {
     migrate(s);
     var notes = [], skipped = 0;
+    /* 靈石不夠還買東西：整筆交易不成立，這一區塊的花費與物品都不入帳，下回合請 AI 把劇情接回來 */
+    var spend = 0, gain = 0, broke = false;
+    (events || []).forEach(function (e) { if (e && e.type === 'stones') { var v = Math.round(+e.n || 0); if (v < 0) spend -= v; else gain += Math.min(v, XX.STONE_CAP[s.cult.realm] || 50); } });
+    if (spend && s.stones + gain < spend) {
+      broke = true;
+      notes.push('靈石不足，交易不成立');
+      log(s, '靈石不足（身上' + (s.stones + gain) + '，要付' + spend + '），交易沒有成立。');
+      s.fix = '上回合要付' + spend + '靈石，但玩家只有' + (s.stones + gain) + '，交易沒有成立，花費與買到的東西都沒有入帳；這回合先把劇情接回來，例如對方發現錢不夠、把東西收回，再繼續。';
+    }
     (events || []).forEach(function (e) {
       if (!e || !e.type || s.dead) return;
       var cap = XX.STONE_CAP[s.cult.realm] || 50;
@@ -212,7 +221,9 @@ XX.engine = (function () {
           var tp = parseTime(e.add); if (tp) advance(s, tp[0], tp[1]);
           break;
         case 'stones':
-          var n = Math.round(clamp(e.n, -cap, cap));
+          var n = Math.round(+e.n || 0);
+          if (n > 0) n = Math.min(n, cap);          /* 上限只限制「得到」，花錢只受餘額限制 */
+          else if (broke) break;
           if (n < 0 && s.stones + n < 0) n = -s.stones;
           s.stones += n; if (n) { notes.push('靈石' + (n > 0 ? '+' : '') + n); log(s, '靈石' + (n > 0 ? '+' : '') + n + (e.why ? '（' + e.why + '）' : '')); }
           break;
@@ -231,6 +242,7 @@ XX.engine = (function () {
           else if (HURT.indexOf(lv) >= 0) { s.hurt = lv; notes.push('傷勢：' + lv); log(s, '傷勢：' + lv + (e.why ? '（' + e.why + '）' : '')); }
           break;
         case 'item':
+          if (broke) break;
           /* 保險：AI 把功法秘笈寫成物品時，改當功法收下 */
           var bk = String(e.name || '').replace(/[《》]/g, '');
           if (e.cat !== '丹藥' && e.cat !== '法器' && bk && (/^《.+》$/.test(String(e.name)) || /(訣|經|心法|功|劍譜|拳譜|秘籍|秘笈|真解)$/.test(bk))) {
@@ -386,6 +398,7 @@ XX.engine = (function () {
       .sort(function (a, b) { return (s.npcs[b].upd || 0) - (s.npcs[a].upd || 0); }).slice(0, 8)
       .map(function (n) { var v = s.npcs[n]; return n + '＠' + (v.where || '不明') + (v.plan ? '；' + v.plan : ''); });
     if (rec.length) o['人物動向'] = rec;
+    if (s.fix) o['上回合更正'] = s.fix;
     if (s.dead) o['狀態'] = '已死亡';
     return o;
   }
