@@ -300,7 +300,10 @@ XX.engine = (function () {
         case 'lore':
           if (!e.name) break;
           var lo = s.lore.filter(function (x) { return x.name === e.name; })[0];
-          if (lo) lo.text = e.text || lo.text; else s.lore.push({ name: String(e.name).slice(0, 30), text: String(e.text || '').slice(0, 200) });
+          if (lo) { if (e.text) lo.text = String(e.text).slice(0, 200); }
+          else { lo = { name: String(e.name).slice(0, 30), text: String(e.text || '').slice(0, 200) }; s.lore.push(lo); }
+          lo.upd = Date.now(); lo.seen = false;
+          notes.push('見聞：' + lo.name);
           break;
         default: skipped++; log(s, '（不認識的事件 ' + e.type + '，略過）');
       }
@@ -416,6 +419,10 @@ XX.engine = (function () {
     var inv = s.items.slice().sort(function (a, b) { return (ord[a.cat] == null ? 9 : ord[a.cat]) - (ord[b.cat] == null ? 9 : ord[b.cat]); })
       .slice(0, 12).map(function (i) { return i.name + (i.n > 1 ? '×' + i.n : ''); });
     if (inv.length) { o['隨身物品'] = inv; o['物品規則'] = '用掉、交出或遺失物品時，從隨身物品清單挑同一個名稱送 use；清單上沒有的東西，{{user}}就沒有'.replace('{{user}}', '玩家'); }
+    /* 已知見聞：最近更新的 8 條名稱，讓 AI 記得要記、也知道要沿用哪個名稱 */
+    var kl = s.lore.map(function (l, i) { return { n: l.name, u: l.upd || i }; }).sort(function (a, b) { return b.u - a.u; }).slice(0, 8).map(function (l) { return l.n; });
+    if (kl.length) o['已知見聞'] = kl;
+    o['見聞規則'] = '得知新的情報、傳聞、秘密或地方風俗時送 lore；同一件事有新進展就用已知見聞裡同一個名稱更新';
     if (s.fix) o['上回合更正'] = s.fix;
     if (s.dead) o['狀態'] = '已死亡';
     return o;
@@ -428,6 +435,9 @@ XX.engine = (function () {
     });
     s.items.forEach(function (it) {
       out.push({ a: [it.name], c: '相關物品', k: 'item:' + it.name, l: it.name + '×' + it.n + '（' + it.cat + '）' + (it.desc ? '：' + it.desc : '') });
+    });
+    s.lore.forEach(function (l) {
+      out.push({ a: [l.name], c: '相關見聞', k: 'lore:' + l.name, l: l.name + '：' + (l.text || '') });
     });
     s.arts.forEach(function (a) {
       out.push({ a: [a.name], c: '相關功法', k: 'art:' + a.name, l: a.name + '（' + a.grade + '階' + a.kind + '）' + (a.desc ? '：' + a.desc : '') });

@@ -355,7 +355,11 @@
     if (act === 'close') { if (!$('modal').dataset.lock) closeModal(); }
     else if (act === 'min') post({ t: 'min' });
     else if (act === 'menu') openMenu();
-    else if (act === 'lore') modal('<h3>見聞</h3>' + (S && S.lore.length ? '<ul>' + S.lore.map(function (l) { return '<li><b>' + esc(l.name) + '</b>：' + esc(l.text) + '</li>'; }).join('') + '</ul>' : '<p>尚無。</p>'));
+    else if (act === 'lore') {   /* 新的（或剛更新的）排最上面，沒看過的標「新」 */
+      var ls = S ? S.lore.map(function (l, i) { return { l: l, u: l.upd || i }; }).sort(function (x, y) { return y.u - x.u; }).map(function (x) { return x.l; }) : [];
+      modal('<h3>見聞' + (ls.length ? '（' + ls.length + '）' : '') + '</h3>' + (ls.length ? '<ul>' + ls.map(function (l) { return '<li>' + (l.seen === false ? '<span style="color:var(--gold)">【新】</span>' : '') + '<b>' + esc(l.name) + '</b>：' + esc(l.text) + '</li>'; }).join('') + '</ul>' : '<p>尚無。</p>'));
+      if (S && ls.some(function (l) { return l.seen === false; })) { S.lore.forEach(function (l) { l.seen = true; }); save(); }
+    }
     else if (act === 'log') modal('<h3>紀事</h3>' + (S ? '<ul>' + S.log.slice().reverse().map(function (l) { return '<li><small>' + esc(l.t) + '</small> ' + esc(l.s) + '</li>'; }).join('') + '</ul>' : '<p>尚無。</p>'));
   });
   $('modal').addEventListener('click', function (e) { if (e.target === this && !this.dataset.lock) closeModal(); });
