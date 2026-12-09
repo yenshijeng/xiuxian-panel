@@ -87,7 +87,8 @@ if(sig!==histSig){histSig=sig;send({t:'hist',items:items,busy:waiting})}}
 /* 對話 ID：沿用 v1.3 */
 function cvWalkV(vn,d,o){if(!vn||d>400||typeof vn!=='object')return;if(vn.component){cvWalkI(vn.component,d+1,o);return}if(vn.suspense&&vn.suspense.activeBranch)cvWalkV(vn.suspense.activeBranch,d+1,o);if(Array.isArray(vn.children))for(var i=0;i<vn.children.length;i++)cvWalkV(vn.children[i],d+1,o)}
 function cvWalkI(ins,d,o){if(!ins||d>400)return;var n=ins.type&&(ins.type.name||ins.type.__name);if(n==='rw-chatDetail'&&ins.props&&ins.props.conversationId)o.push(ins);cvWalkV(ins.subTree,d+1,o)}
-function convVue(){try{var a=document.querySelector('#app'),r=a&&a.__vue_app__&&a.__vue_app__._instance;if(!r)return '';var o=[];cvWalkI(r,0,o);if(!o.length)return '';var v=o.filter(function(x){var el=x.subTree&&x.subTree.el;return el&&el.isConnected&&(!el.getClientRects||el.nodeType!==1||el.getClientRects().length>0)});var id=String((v[v.length-1]||o[o.length-1]).props.conversationId);if(id)window.__xxVueLast=id;return id}catch(e){return ''}}
+function convVue(){try{var a=document.querySelector('#app'),r=a&&a.__vue_app__&&a.__vue_app__._instance;if(!r)return '';var o=[];cvWalkI(r,0,o);if(!o.length)return '';/* 手機版 KeepAlive 會留下別張卡的聊天頁元件，它的 el 常是文字節點（舊判斷一律當成看得見），會讀到別張卡的對話編號：改看最近的元素、排除已停用的、roleId 不同的 */
+var ok=function(x){if(x.isDeactivated||x.isUnmounted)return false;var rid=x.props&&x.props.roleId;if(rid&&ROLE&&String(rid)!==ROLE)return false;return true};var seeE=function(x){var el=x.subTree&&x.subTree.el;if(!el||!el.isConnected)return false;var n=el.nodeType===1?el:(el.parentElement);return !!n&&n.getClientRects().length>0};var c=o.filter(ok),v=c.filter(seeE);var id=String((v[v.length-1]||c[c.length-1]||o[o.length-1]).props.conversationId);if(id)window.__xxVueLast=id;return id}catch(e){return ''}}
 function netHook(){if(window.__xxNetHook)return;window.__xxNetHook=1;var P=XMLHttpRequest.prototype,O=P.open,S=P.send,re=/conversation[_-]?id["']?\s*[:=]\s*["']?([0-9a-f-]{36})/i;function rec(id){if(id){var cv=convVue()||window.__xxVueLast||'';window.__xxNet={id:id,vue:cv,at:Date.now()}}}P.open=function(m,u){this.__xxu=String(u||'');return O.apply(this,arguments)};P.send=function(b){var x=this,u=x.__xxu||'';try{if(u.indexOf('/role/loadConversation')>=0){var m=(u+' '+(typeof b==='string'?b:'')).match(re);if(m)rec(m[1])}else if(u.indexOf('/conversation/saveAndStartNew')>=0){x.addEventListener('load',function(){try{var t=String(x.responseText||''),j=JSON.parse(t),d=j&&(j.data||j.result)||{},id=d.conversationId||(t.match(re)||[])[1];rec(id)}catch(e){}})}}catch(e){}return S.apply(this,arguments)}}
 function convId(){var v=convVue(),n=window.__xxNet;if(n&&n.id&&n.vue===v)return n.id;return v}
 /* 對話 ID 黏著：平台背景請求偶爾讓偵測到的 ID 跳回舊對話；畫面內容（開場白位置＋第一則玩家訊息）沒變且訊息只增不減時，不接受 ID 變更 */
@@ -117,7 +118,7 @@ frame=document.createElement('iframe');frame.setAttribute('title','xiuxian-panel
 root.insertBefore(frame,root.firstChild);
 root.addEventListener('click',function(e){var f=e.target.closest('[data-f]');if(f){failHide();if(f.getAttribute('data-f')==='back')setOpen(false);else{frame.src=URL_+(URL_.indexOf('?')<0?'?':'&')+'_='+Date.now();watch()}return}var a=e.target.closest('[data-a]');if(a)setOpen(true)});
 document.body.appendChild(root);ui();if(open)watch();try{netHook()}catch(e){}
-window.XXS={ver:'0.3',dispose:dispose};
+window.XXS={ver:'0.4',dispose:dispose};
 try{if(window.luna){
 if(typeof luna.beforeSend==='function')luna.beforeSend(function(t){try{
 if(typeof t!=='string'||!t.trim()||t.indexOf(OPN)>=0||!armed)return t;
