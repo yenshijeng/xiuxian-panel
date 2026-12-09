@@ -177,10 +177,17 @@
     if (btns) h += '<div class="btns">' + btns + '</div>';
     return h;
   }
+  /* 面板代送的【修煉】【閉關】【突破】【開局】訊息後半是給 AI 的指示，劇情串流裡只顯示玩家看得懂的部分（舊訊息也適用） */
+  function showU(t) {
+    t = String(t || '');
+    if (!/^【(修煉|閉關|突破|開局)】/.test(t)) return t;
+    return t.replace(/\n?（隨身物品已在面板上[\s\S]*?）/g, '').replace(/\n?請從這個開局寫起：/, '\n').replace(/面板已結算：/g, '')
+      .replace(/\s*請描寫[\s\S]*$/, '').trim();
+  }
   function renderStream() {
     var box = $('stream'), atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
     box.innerHTML = hist.map(function (it, i) {
-      if (it.r === 'u') return '<div class="msg u"><div class="ub">' + esc(it.t) + '</div></div>';
+      if (it.r === 'u') return '<div class="msg u"><div class="ub">' + esc(showU(it.t)) + '</div></div>';
       var last = i === hist.length - 1;
       var bl = last ? it.b : (it.b || []).filter(function (b) { return b.k !== 'btn'; });
       return '<div class="msg a">' + renderBlocks(bl || []) + '</div>';
@@ -219,7 +226,7 @@
     $('meRealm').textContent = E.realmLabel(S);
     var need = E.xpNeed(S);
     var bn = E.atBottleneck(S);
-    $('meXp').textContent = bn ? '瓶頸・可突破' : need ? Math.floor(S.cult.xp) + ' / ' + need : '';
+    $('meXp').textContent = bn ? '瓶頸・可突破' : need ? (Math.floor(S.cult.xp * 10) / 10).toFixed(1) + ' / ' + need : '';
     $('meXp').classList.toggle('bn', bn);
     document.querySelector('[data-q="break"]').classList.toggle('glow', bn);
     $('meBar').style.width = E.xpPct(S) + '%';
