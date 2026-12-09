@@ -158,3 +158,11 @@ h4 small{color:var(--dim);font-weight:400}
 .cell.has-img b{background:rgba(0,0,0,.65);width:100%;font-weight:400}
 .cell b{font-weight:400}
 #tArt{color:var(--jade);font-size:12px}
+
+/* 0.5.5 已故人物摺疊區 */
+.npc-dead{margin-top:6px;border-top:1px dashed rgba(255,255,255,.15);padding-top:4px}
+.npc-dead>summary{cursor:pointer;font-size:12px;color:#8a8f98;padding:4px 2px;list-style:none}
+.npc-dead>summary::before{content:'▸ '}
+.npc-dead[open]>summary::before{content:'▾ '}
+.npc.gone{opacity:.6;filter:grayscale(.7)}
+.npc-dead>summary::-webkit-details-marker{display:none}

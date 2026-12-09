@@ -239,16 +239,23 @@
       return '<li><b>' + esc(e.name) + '</b> <small>' + (p.kind === 'art' ? esc((e.grade || '黃') + '階' + (e.kind || '')) : '法器') + '</small><br><small>' + esc(e.desc || '') + (e.from ? '（' + esc(e.from) + '）' : '') + '</small>' +
         '<div class="pb"><button data-pend="' + i + '" data-ok="1">收下</button><button data-pend="' + i + '" data-ok="0">不收</button></div></li>';
     }).join('');
-    var names = Object.keys(S.npcs);
-    $('npcCount').textContent = names.length ? '（' + names.length + '）' : '';
-    $('npcs').innerHTML = names.length ? names.map(function (n) {
+    /* 人物欄：活著的依最近互動排前面，已故的收進底部摺疊區 */
+    var all = Object.keys(S.npcs), byUpd = function (a, b) { return (S.npcs[b].upd || 0) - (S.npcs[a].upd || 0); };
+    var live = all.filter(function (n) { return !S.npcs[n].gone; }).sort(byUpd);
+    var dead = all.filter(function (n) { return S.npcs[n].gone; }).sort(byUpd);
+    function npcRow(n) {
       var v = S.npcs[n], c = XX.REL[v.rel] || '#8a8f98';
-      return '<details class="npc" style="border-left-color:' + c + '"><summary>' + face(n) +
+      return '<details class="npc' + (v.gone ? ' gone' : '') + '" style="border-left-color:' + c + '"><summary>' + face(n) +
         '<span class="nm"><b>' + esc(n) + '</b><small>' + esc([v.who, v.realm].filter(Boolean).join('・')) + '</small></span>' +
-        '<span class="fv" style="color:' + c + '">' + esc(v.rel || '陌生') + ' ' + (v.favor | 0) + '</span></summary>' +
+        '<span class="fv" style="color:' + c + '">' + (v.gone ? '✝' : esc(v.rel || '陌生') + ' ' + (v.favor | 0)) + '</span></summary>' +
         '<div class="bd">' + (npcPic(n, v) ? '<img class="npc-pic" src="' + esc(npcPic(n, v)) + '" data-zoom="' + esc(npcPic(n, v)) + '" alt="">' : '') +
         esc(v.desc || '') + (v.gone ? '<br>✝ ' + esc(v.gone) : '') + '</div></details>';
-    }).join('') : '<p class="small">還沒有認識的人。</p>';
+    }
+    $('npcCount').textContent = all.length ? '（' + live.length + (dead.length ? '・已故' + dead.length : '') + '）' : '';
+    var openDead = $('npcDead') && $('npcDead').open;
+    $('npcs').innerHTML = all.length ? live.map(npcRow).join('') +
+      (dead.length ? '<details id="npcDead" class="npc-dead"' + (openDead ? ' open' : '') + '><summary>已故（' + dead.length + '）</summary>' + dead.map(npcRow).join('') + '</details>' : '')
+      : '<p class="small">還沒有認識的人。</p>';
 
     $('itemTabs').innerHTML = XX.ITEM_CATS.map(function (c) {
       var n = S.items.filter(function (i) { return i.cat === c; }).length;
