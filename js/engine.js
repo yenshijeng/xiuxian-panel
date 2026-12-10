@@ -237,9 +237,14 @@ XX.engine = (function () {
       broke = true;
       notes.push('靈石不足，交易不成立');
       log(s, '靈石不足（身上' + (s.stones + gain) + '，要付' + spend + '），交易沒有成立。');
-      s.fix = (s.fix ? s.fix + '；' : '') + '上回合要付' + spend + '靈石，但玩家只有' + (s.stones + gain) + '，交易沒有成立，花費與買到的東西都沒有入帳；這回合先把劇情接回來，例如對方發現錢不夠、把東西收回，再繼續。';
+      s.fix = (s.fix ? s.fix + '；' : '') + '上回合要付' + spend + '靈石，但玩家只有' + (s.stones + gain) + '，交易沒有成立，花費、買到的東西與用掉的材料都沒有入帳；這回合先把劇情接回來，例如對方發現錢不夠、把東西收回，再繼續。';
     }
-    (events || []).forEach(function (e) {
+    /* 同一回合會用掉的物品名稱：升級、重煉時，新物品可以跟舊的同名，等舊的扣掉再入帳 */
+    var useSet = {}, later = [];
+    (events || []).forEach(function (e) { if (e && e.type === 'use') { var f = findItem(s, e.name); if (f) useSet[f.name] = 1; } });
+    (events || []).forEach(function (e) { step(e, false); });
+    later.forEach(function (e) { step(e, true); });
+    function step(e, deferred) {
       if (!e || !e.type || s.dead) return;
       var cap = XX.STONE_CAP[s.cult.realm] || 50;
       switch (e.type) {
@@ -278,12 +283,15 @@ XX.engine = (function () {
             if (!s.arts.some(function (a) { return a.name === bk; })) s.pending.push({ kind: 'art', e: { type: 'art', name: bk, grade: '黃', kind: /術$/.test(bk) ? '術法' : '主修', desc: e.desc || '', from: e.from } });
             break;
           }
+          var inm = String(e.name || '').trim();
+          if (!deferred && useSet[inm] && s.items.some(function (x) { return x.name === inm; })) { later.push(e); break; }
           if (isWorldUniq(e, e.cat) && s.world.uniq && s.world.uniq[String(e.name || '').trim()] && s.world.uniq[String(e.name || '').trim()].st !== 'gave' && s.world.uniq[String(e.name || '').trim()].st !== 'lost') { log(s, '（天地唯一的' + e.name + '不會有第二份，不入帳）'); break; }
           if (e.cat === '法器' && s.items.some(function (x) { return x.name === String(e.name || '').trim(); })) { log(s, '（已有' + e.name + '，不重複入帳）'); break; }
           if (e.cat === '法器') s.pending.push({ kind: 'item', e: e });
           else { var nm = addItem(s, e); if (nm) notes.push('得到' + nm); }
           break;
         case 'use':
+          if (broke) { log(s, '（交易沒有成立，' + e.name + '沒有扣掉）'); break; }
           var it = findItem(s, e.name);
           if (!it) { log(s, '（帳上沒有' + e.name + '，略過）'); break; }
           var u = Math.max(1, parseInt(e.n, 10) || 1); it.n -= u;
@@ -338,7 +346,7 @@ XX.engine = (function () {
           break;
         default: skipped++; log(s, '（不認識的事件 ' + e.type + '，略過）');
       }
-    });
+    }
     var msg = notes.slice(0, 4).join('、');
     if (s.pending.length) msg += (msg ? '；' : '') + '有 ' + s.pending.length + ' 樣東西待收下';
     if (s.dead) msg = '身死道消';
@@ -449,7 +457,7 @@ XX.engine = (function () {
     var ord = { '丹藥': 0, '符籙': 1, '材料': 2, '法器': 3, '雜物': 4 };
     var inv = s.items.slice().sort(function (a, b) { return (ord[a.cat] == null ? 9 : ord[a.cat]) - (ord[b.cat] == null ? 9 : ord[b.cat]); })
       .slice(0, 12).map(function (i) { return i.name + (i.n > 1 ? '×' + i.n : ''); });
-    if (inv.length) { o['隨身物品'] = inv; o['物品規則'] = '用掉、交出或遺失物品時，從隨身物品清單挑同一個名稱送 use；清單上沒有的東西，{{user}}就沒有；清單上已有的令牌、衣袍、法器等不要再送 item；天地孕育、世上只有一份的靈物，item 事件加 "uniq":true；交出物品時 use 事件加 "to":"對象"'.replace('{{user}}', '玩家'); }
+    if (inv.length) { o['隨身物品'] = inv; o['物品規則'] = '用掉、交出或遺失物品時，從隨身物品清單挑同一個名稱送 use；清單上沒有的東西，{{user}}就沒有；清單上已有的令牌、衣袍、法器等不要再送 item；升級、重煉、合成法器時，舊法器與材料送 use，新法器一定要另外送 item，名稱加上品階（例如「青鋒劍（中品）」）；天地孕育、世上只有一份的靈物，item 事件加 "uniq":true；交出物品時 use 事件加 "to":"對象"'.replace('{{user}}', '玩家'); }
     /* 已知見聞：最近更新的 8 條名稱，讓 AI 記得要記、也知道要沿用哪個名稱 */
     var kl = s.lore.map(function (l, i) { return { n: l.name, u: l.upd || i }; }).sort(function (a, b) { return b.u - a.u; }).slice(0, 8).map(function (l) { return l.n; });
     if (kl.length) o['已知見聞'] = kl;
