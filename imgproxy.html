@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><title>imgproxy</title></head>
+<body>
+<!--
+  畫圖代理頁：給「直接跑在 lunatalk.ai 上」的面板（例如花想容的 LINE 手機面板）用。
+  面板開一個看不見的 iframe 載入這頁，用 postMessage 請它畫圖。
+  這頁在 yenshijeng.github.io 上，所以 Worker 收到的來源仍是 github.io，Worker 不用改。
+
+  請求（父頁 → 這頁）：
+    { t:'lnp-img', id:'任意字串', look:'角色固定外貌（英文）', scene:'場景（英文）', seed:整數, w:576, h:768, out:384 }
+  回覆（這頁 → 父頁）：
+    { t:'lnp-img-ready' }                                   載入完成
+    { t:'lnp-img-ok', id, data:'data:image/jpeg;base64,…', by:'hf'|'worker'|'poll' }
+    { t:'lnp-img-limit', id, wait:毫秒 }                    額度用完，晚點再排
+    { t:'lnp-img-fail', id }                                真的失敗
+
+  固定規則（父頁改不掉）：
+    只接受 lunatalk.ai 的請求；一律成年、衣著完整；裸露字眼直接刪掉（沿用 img.js 的 XX.ART.nude）。
+-->
+<script src="js/imggen.js?v=0.4.2"></script>
+<script src="js/img.js?v=0.5.4"></script>
+<script>
+(function () {
+  var ALLOW = ['https://lunatalk.ai', 'https://www.lunatalk.ai'];
+  var SAFE = 'adult woman, at least 20 years old, mature adult proportions, safe for work, fully clothed, no text, no watermark';
+  var q = [], busy = false;
+
+  function clean(t) {
+    t = String(t || '').slice(0, 600);
+    var re = XX.ART && XX.ART.nude;
+    if (re) { re.lastIndex = 0; t = t.replace(re, ''); }
+    t = t.replace(/\b(child|kid|loli|lolita|underage|minor|teen|teenager|schoolgirl|little girl|young girl|petite girl|\d{1,2} ?years? old)\b/gi, '');
+    return t.replace(/\s*,(\s*,)+/g, ',').replace(/\s{2,}/g, ' ').replace(/^[\s,，、]+|[\s,，、]+$/g, '');
+  }
+  function pollUrl(prompt, w, h, seed) {
+    return 'https://image.pollinations.ai/prompt/' + encodeURIComponent(prompt) +
+      '?width=' + w + '&height=' + h + '&seed=' + seed + '&nologo=true&model=flux';
+  }
+  function shrink(blob, outW) {
+    return createImageBitmap(blob).then(function (bmp) {
+      var w = Math.min(outW, bmp.width), h = Math.round(w * bmp.height / bmp.width);
+      var cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+      cv.getContext('2d').drawImage(bmp, 0, 0, w, h);
+      return cv.toDataURL('image/jpeg', 0.85);
+    });
+  }
+  function pump() {
+    if (busy || !q.length) return;
+    busy = true;
+    var job = q.shift(), m = job.m, src = job.src, origin = job.origin;
+    var w = Math.min(1024, Math.max(256, +m.w || 576)), h = Math.min(1280, Math.max(256, +m.h || 768));
+    var seed = Math.abs(parseInt(m.seed, 10) || 0) % 2147483647;
+    var prompt = [clean(m.look), clean(m.scene), SAFE].filter(Boolean).join(', ');
+    XX.gen.blob(pollUrl(prompt, w, h, seed)).then(function (b) {
+      var by = b.provider;
+      return shrink(b, Math.min(768, +m.out || 384)).then(function (data) {
+        src.postMessage({ t: 'lnp-img-ok', id: m.id, data: data, by: by }, origin);
+      });
+    }).catch(function (e) {
+      if (e && e.kind === 'limit') src.postMessage({ t: 'lnp-img-limit', id: m.id, wait: e.wait || 60000 }, origin);
+      else src.postMessage({ t: 'lnp-img-fail', id: m.id }, origin);
+    }).then(function () { busy = false; setTimeout(pump, 500); });
+  }
+  window.addEventListener('message', function (e) {
+    if (ALLOW.indexOf(e.origin) < 0) return;
+    var m = e.data;
+    if (!m || m.t !== 'lnp-img' || !m.id) return;
+    if (q.length >= 5) { e.source.postMessage({ t: 'lnp-img-limit', id: m.id, wait: 60000 }, e.origin); return; }
+    q.push({ m: m, src: e.source, origin: e.origin });
+    pump();
+  });
+  if (window.parent && window.parent !== window) {
+    ALLOW.forEach(function (o) { try { window.parent.postMessage({ t: 'lnp-img-ready' }, o); } catch (e) {} });
+  }
+})();
+</script>
+</body></html>
