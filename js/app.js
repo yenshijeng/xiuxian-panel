@@ -474,6 +474,33 @@
   function bgOn() { try { return localStorage.getItem('xx-bg') !== '0'; } catch (e) { return true; } }
   function setBg(on) { try { localStorage.setItem('xx-bg', on ? '1' : '0'); } catch (e) {} document.body.classList.toggle('nobg', !on); }
   setBg(bgOn());
+  /* 找回先前的角色：列出被備份起來的舊角色（誤判清空、重新開始、刪除角色時都會備份），這個對話的排前面 */
+  function openOld() {
+    ST.keys('conv:').then(function (ks) {
+      ks = ks.filter(function (k) { return k.indexOf('~old~') > 0; });
+      return Promise.all(ks.map(function (k) { return ST.get(k).then(function (s) { return s && s.player ? { k: k, s: s } : null; }); }));
+    }).then(function (list) {
+      list = (list || []).filter(Boolean).map(function (o) {
+        var suf = o.k.split('~old~')[1], t = +suf > 1e12 ? +suf : (o.s.created || 0);
+        return { k: o.k, s: o.s, t: t, mine: o.k.indexOf(key() + '~old~') === 0 };
+      }).sort(function (a, b) { return (b.mine - a.mine) || (b.t - a.t); }).slice(0, 20);
+      if (!list.length) { modal('<h3>找回先前的角色</h3><p>沒有找到備份的角色。</p><p class="small">只有在瀏覽器能正常存檔時才會留下備份；瀏覽器關掉會清資料的話，請改用存檔碼保存。</p><div class="nav"><button class="btn" data-a="close">關閉</button></div>'); return; }
+      function when(t) { if (!t) return '時間不明'; var d = new Date(t); return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); }
+      modal('<h3>找回先前的角色</h3><p class="small">選一個換回來；目前的角色會先備份，不會不見。</p>' +
+        list.map(function (o, i) {
+          var s2 = E.migrate(JSON.parse(JSON.stringify(o.s)));
+          return '<p><button class="btn" data-old="' + i + '">' + esc(s2.player.name) + '・' + esc(E.realmLabel(s2)) + '・' + esc(E.timeLabel(s2)) + '</button><br><small>' + (o.mine ? '這個對話' : '其他對話') + '・備份於 ' + when(o.t) + '</small></p>';
+        }).join('') + '<div class="nav"><button class="btn" data-a="close">關閉</button></div>');
+      $('mBody').onclick = function (e) {
+        var b = e.target.closest('[data-old]'); if (!b) return;
+        var o = list[+b.dataset.old]; if (!o) return;
+        if (S) ST.set(key() + '~old~' + Date.now(), S);
+        var s = E.migrate(JSON.parse(JSON.stringify(o.s))); s.conv = conv; s.runSig = curRun; s.uSeen = userCnt;
+        if (o.mine) ST.del(o.k);
+        S = s; RW.clear(); save(); render(); arm(); closeModal(); $('mBody').onclick = null; toast('已換回：' + s.player.name);
+      };
+    }).catch(function () { toast('讀取備份失敗'); });
+  }
   function openMenu() {
     modal('<h3>存檔與設定</h3>' +
       '<p><button class="btn" id="mExp">匯出存檔碼</button> <button class="btn" id="mCopy">複製</button> <button class="btn" id="mImp">匯入存檔碼</button></p>' +
@@ -482,7 +509,9 @@
       '<p><label class="ck"><input type="checkbox" id="mArt"' + (S && S.opt && S.opt.art === false ? '' : ' checked') + '> 自動畫人物立繪與法器圖（免費生圖服務，忙線時會慢慢補）</label></p>' +
       '<p><label class="ck"><input type="checkbox" id="mBtn"' + (btnSend() ? ' checked' : '') + '> 劇情選項按了直接送出（不勾：先填進輸入框，可以改了再送）</label></p>' +
       '<p><label class="ck"><input type="checkbox" id="mBg"' + (bgOn() ? ' checked' : '') + '> 劇情區底圖（覺得太花或手機太慢可以關掉）</label></p>' +
+      '<p><button class="btn" id="mOld">找回先前的角色</button></p>' +
       '<p><button class="btn" id="mReset" style="border-color:var(--red);color:var(--red)">刪除這個對話的角色，重新創角</button></p>');
+    $('mOld').onclick = openOld;
     $('mArt').onchange = function () { if (!S) return; S.opt.art = this.checked; save(); toast(this.checked ? '已開啟自動配圖' : '已關閉自動配圖'); };
     $('mBtn').onchange = function () { try { localStorage.setItem('xx-btnsend', this.checked ? '1' : '0'); } catch (e) {} toast(this.checked ? '選項按了直接送出' : '選項會先填進輸入框，可以改了再送'); };
     $('mBg').onchange = function () { setBg(this.checked); toast(this.checked ? '已開啟底圖' : '已關閉底圖'); };
@@ -493,7 +522,8 @@
       catch (e) { toast('存檔碼無法讀取'); }
     };
     $('mReset').onclick = function () {
-      if (!confirm('確定刪除這個對話的角色？')) return;
+      if (!confirm('確定刪除這個對話的角色？（會先備份，之後可以從「找回先前的角色」換回來）')) return;
+      if (S) ST.set(key() + '~old~' + Date.now(), S);
       ST.del(key()); clearTimeout(bakT); post({ t: 'bak', conv: conv, code: '' }); S = null; RW.clear(); render(); arm(); closeModal(); openCreate();
     };
   }
