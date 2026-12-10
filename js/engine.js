@@ -67,6 +67,8 @@ XX.engine = (function () {
     if (!s.pending) s.pending = [];
     if (!s.opt) s.opt = { art: true };
     if (s.dead === undefined) s.dead = false;
+    /* 舊存檔：重複入帳的獨一無二物品收回成 1 個 */
+    (s.items || []).forEach(function (i) { if (i.n > 1 && isUniq(i.name, i.cat)) { log(s, '（' + i.name + '重複入帳，已收回成 1 個）'); i.n = 1; } });
     return s;
   }
 
@@ -172,11 +174,16 @@ XX.engine = (function () {
   }
 
   /* ---------- 物品、人物 ---------- */
+  /* 獨一無二的東西（法器、身分信物、衣袍等）不疊加：AI 重複描述「收到」時不會變成兩個 */
+  var UNIQ = /(令牌|玉牌|腰牌|令符|信物|印信|印鑑|身分|弟子牌|權杖|鑰匙|地圖|殘器|殘片|殘頁|劍袍|道袍|法袍|法衣|長袍|甲|冠|靴|玉佩|玉簡|書信|遺書|名帖|請帖|契約|借據)/;
+  function isUniq(name, cat) { return cat === '法器' || UNIQ.test(String(name || '')); }
   function addItem(s, e) {
     var name = String(e.name || '').trim(); if (!name) return null;
     var cat = XX.ITEM_CATS.indexOf(e.cat) >= 0 ? e.cat : '雜物';
     var n = Math.max(1, Math.min(10, parseInt(e.n, 10) || 1));
     var it = s.items.filter(function (x) { return x.name === name; })[0];
+    if (it && isUniq(name, it.cat)) { log(s, '（已有' + name + '，不重複入帳）'); return null; }
+    if (!it && isUniq(name, cat)) n = 1;
     if (it) { it.n += n; if (e.desc && !it.desc) it.desc = e.desc; }
     else s.items.push({ name: name, cat: cat, n: n, desc: e.desc || '', from: e.from || '', look: e.look ? String(e.look).slice(0, 200) : '' });
     log(s, '得到' + name + (n > 1 ? '×' + n : '') + (e.from ? '（' + e.from + '）' : '') + '。');
@@ -249,6 +256,7 @@ XX.engine = (function () {
             if (!s.arts.some(function (a) { return a.name === bk; })) s.pending.push({ kind: 'art', e: { type: 'art', name: bk, grade: '黃', kind: /術$/.test(bk) ? '術法' : '主修', desc: e.desc || '', from: e.from } });
             break;
           }
+          if (e.cat === '法器' && s.items.some(function (x) { return x.name === String(e.name || '').trim(); })) { log(s, '（已有' + e.name + '，不重複入帳）'); break; }
           if (e.cat === '法器') s.pending.push({ kind: 'item', e: e });
           else { var nm = addItem(s, e); if (nm) notes.push('得到' + nm); }
           break;
@@ -418,7 +426,7 @@ XX.engine = (function () {
     var ord = { '丹藥': 0, '符籙': 1, '材料': 2, '法器': 3, '雜物': 4 };
     var inv = s.items.slice().sort(function (a, b) { return (ord[a.cat] == null ? 9 : ord[a.cat]) - (ord[b.cat] == null ? 9 : ord[b.cat]); })
       .slice(0, 12).map(function (i) { return i.name + (i.n > 1 ? '×' + i.n : ''); });
-    if (inv.length) { o['隨身物品'] = inv; o['物品規則'] = '用掉、交出或遺失物品時，從隨身物品清單挑同一個名稱送 use；清單上沒有的東西，{{user}}就沒有'.replace('{{user}}', '玩家'); }
+    if (inv.length) { o['隨身物品'] = inv; o['物品規則'] = '用掉、交出或遺失物品時，從隨身物品清單挑同一個名稱送 use；清單上沒有的東西，{{user}}就沒有；清單上已有的令牌、衣袍、法器等不要再送 item'.replace('{{user}}', '玩家'); }
     /* 已知見聞：最近更新的 8 條名稱，讓 AI 記得要記、也知道要沿用哪個名稱 */
     var kl = s.lore.map(function (l, i) { return { n: l.name, u: l.upd || i }; }).sort(function (a, b) { return b.u - a.u; }).slice(0, 8).map(function (l) { return l.n; });
     if (kl.length) o['已知見聞'] = kl;
