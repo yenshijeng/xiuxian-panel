@@ -667,14 +667,20 @@
     if (S.hurt === '瀕死') return modal('<h3>⚡ 突破</h3><p>傷勢瀕死，強行突破必死無疑。先養傷吧。</p>');
     var target = XX.REALMS[S.cult.realm + 1].name;
     var pills = S.items.filter(function (i) { return i.cat === '丹藥'; });
-    modal('<h3>⚡ 衝擊' + target + '</h3><p>成功率 <b id="brRate">' + E.breakRate(S, 0) + '%</b>（失敗會損失修為，有一半機會反噬受傷）。</p>' +
-      (pills.length ? '<div class="fld"><label>服用丹藥輔助（每顆 +10%，最多 2 顆）</label>' + pills.map(function (p) { return '<label class="ck"><input type="checkbox" value="' + esc(p.name) + '"> ' + esc(p.name) + ' ×' + p.n + ' <small>' + esc(p.desc || '') + '</small></label>'; }).join('') + '</div>' : '<p class="small">身上沒有丹藥。</p>') +
+    function parts(p) {
+      var r = E.breakParts(S, p);
+      return '<p>成功率 <b>' + r.rate + '%</b>（失敗會損失修為，有一半機會反噬受傷）</p><ul class="small brk">' +
+        r.parts.map(function (x) { return '<li>' + esc(x[0]) + '：' + (x[1] > 0 && x[0] !== '基礎' ? '+' : '') + x[1] + '%</li>'; }).join('') + '</ul>';
+    }
+    modal('<h3>⚡ 衝擊' + target + '</h3><div id="brParts">' + parts([]) + '</div>' +
+      (pills.length ? '<div class="fld"><label>服用丹藥輔助（最多 2 顆；對應境界的突破丹藥 +20%、破境丹 +15%、其他丹藥 +10%）</label>' + pills.map(function (p) { var h = ''; for (var i = 0; i < Math.min(2, p.n); i++) h += '<label class="ck"><input type="checkbox" value="' + esc(p.name) + '"> ' + esc(p.name) + (i ? '（第二顆）' : ' ×' + p.n) + '（+' + E.pillBonus(S, p.name) + '%）' + (i ? '' : ' <small>' + esc(p.desc || '') + '</small>') + '</label>'; return h; }).join('') + '</div>' : '<p class="small">身上沒有丹藥。</p>') +
+      '<p class="small">其他加成：主修功法品階、卡在瓶頸時繼續修煉（厚積薄發）、同一境界失敗過、師父或道侶在身邊護法、在洞府或有聚靈陣。</p>' +
       '<div class="nav"><button class="btn" data-a="close">再等等</button><button class="btn pri" id="brGo">突破</button></div>');
     var box = $('mBody');
     function picked() { return [].slice.call(box.querySelectorAll('.ck input:checked')).map(function (x) { return x.value; }); }
     box.onchange = function () {
       var p = picked(); if (p.length > 2) { box.querySelector('.ck input:checked').checked = false; p = picked(); }
-      $('brRate').textContent = E.breakRate(S, p.length) + '%';
+      $('brParts').innerHTML = parts(p);
     };
     $('brGo').onclick = function () {
       var pre = RW.snap(), r = E.breakthrough(S, picked()); closeModal();

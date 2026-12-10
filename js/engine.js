@@ -380,6 +380,7 @@ XX.engine = (function () {
   }
 
   function train(s, days) {
+    if (atBottleneck(s)) s.cult.acc = Math.min(10, (s.cult.acc || 0) + days / 30);   /* 厚積薄發：卡在瓶頸時修煉的月數 */
     var before = realmLabel(s), gain = Math.round(yearRate(s) * days / 360 * 10) / 10;
     var ups = addXp(s, gain);
     advance(s, 'day', days);
@@ -395,7 +396,7 @@ XX.engine = (function () {
     years = Math.max(1, Math.min(years, maxSeclude(s)));
     var before = realmLabel(s), rate = yearRate(s), wasted = 0, gain = 0;
     for (var y = 0; y < years; y++) {
-      if (atBottleneck(s)) { wasted++; continue; }
+      if (atBottleneck(s)) { wasted++; s.cult.acc = Math.min(10, (s.cult.acc || 0) + 12); continue; }
       addXp(s, rate); gain += rate;
     }
     healSteps(s, years);
@@ -405,29 +406,53 @@ XX.engine = (function () {
     return { years: years, before: before, after: realmLabel(s), gain: Math.round(gain), wasted: wasted, fired: fired, bottleneck: atBottleneck(s) };
   }
 
-  function breakRate(s, pills) {
-    var target = s.cult.realm + 1;
-    var base = XX.BREAK_BASE[target] || 3;
-    var g = { '天': 20, '異': 15, '上': 8, '中': 0, '下': -8 }[s.player.root.grade] || 0;
-    var h = { '無': 0, '輕傷': -10, '重傷': -25 }[s.hurt] || 0;
-    return Math.max(1, Math.min(95, base + g + h + (pills || 0) * 10));
+  /* 突破成功率：基礎＋靈根＋傷勢＋丹藥＋主修功法＋厚積薄發＋失敗經驗＋護法＋地點／陣法，上限 95 */
+  var PILL_RX = [null, null, /築基/, /結金|金丹|結丹|凝丹|降塵/, /凝嬰|元嬰|結嬰|嬰/, /化神/, /合體/, /渡劫|避劫/, /飛升/];
+  function pillBonus(s, name) {
+    var t = s.cult.realm + 1, rx = PILL_RX[t];
+    if (rx && rx.test(name)) return 20;          /* 對應境界的突破丹藥 */
+    if (/破境|破障|突破/.test(name)) return 15;  /* 通用破境丹 */
+    return 10;
   }
+  function near(a, b) { a = String(a || ''); b = String(b || ''); return !!a && !!b && (a.indexOf(b) >= 0 || b.indexOf(a) >= 0); }
+  function breakParts(s, pillNames) {
+    var target = s.cult.realm + 1, P = [];
+    P.push(['基礎', XX.BREAK_BASE[target] || 3]);
+    var g = { '天': 20, '異': 15, '上': 8, '中': 0, '下': -8 }[s.player.root.grade] || 0; if (g) P.push(['靈根', g]);
+    var h = { '無': 0, '輕傷': -10, '重傷': -25 }[s.hurt] || 0; if (h) P.push(['傷勢', h]);
+    (pillNames || []).slice(0, 2).forEach(function (n) { P.push(['丹藥：' + n, pillBonus(s, n)]); });
+    var ag = 0, an = '';
+    (s.arts || []).forEach(function (a) { if (a.kind === '主修') { var v = { '天': 10, '地': 6, '玄': 3, '黃': 0 }[a.grade] || 0; if (v > ag) { ag = v; an = a.name; } } });
+    if (ag) P.push(['主修功法：' + an, ag]);
+    var acc = Math.floor(Math.min(10, s.cult.acc || 0)); if (acc) P.push(['厚積薄發', acc]);
+    var f = Math.min(15, ((s.cult.fails || {})[target] || 0) * 5); if (f) P.push(['失敗經驗', f]);
+    var guard = Object.keys(s.npcs || {}).filter(function (n) { var v = s.npcs[n]; return !v.gone && (v.rel === '師徒' || v.rel === '道侶') && near(v.where, s.place); }).slice(0, 2);
+    guard.forEach(function (n) { P.push(['護法：' + n, 5]); });
+    if (/洞府|聚靈陣|靈脈|靈泉|閉關室|靜室/.test(s.place || '')) P.push(['地點：' + s.place, 5]);
+    var arr = (s.items || []).filter(function (i) { return /聚靈陣|聚靈盤|聚靈旗/.test(i.name); })[0]; if (arr) P.push(['陣法：' + arr.name, 5]);
+    var sum = P.reduce(function (t, x) { return t + x[1]; }, 0);
+    return { parts: P, rate: Math.max(1, Math.min(95, sum)) };
+  }
+  function breakRate(s, pillNames) { return breakParts(s, pillNames).rate; }
   function breakthrough(s, pillNames) {
     var target = s.cult.realm + 1, tname = R()[target].name;
     (pillNames || []).forEach(function (n) {
       var it = s.items.filter(function (i) { return i.name === n; })[0];
       if (it) { it.n--; if (it.n <= 0) s.items.splice(s.items.indexOf(it), 1); log(s, '服下' + n + '。'); }
     });
-    var rate = breakRate(s, (pillNames || []).length), ok = Math.random() * 100 < rate, hurt = false;
+    var rate = breakRate(s, pillNames), ok = Math.random() * 100 < rate, hurt = false;
+    s.cult.acc = 0;   /* 這次衝關用掉積累 */
     advance(s, 'month', 1);
     if (s.dead) return { ok: false, target: tname, rate: rate, hurt: false };
     if (ok) {
       s.cult.realm = target; s.cult.stage = 0; s.cult.xp = 0;
+      if (s.cult.fails) delete s.cult.fails[target];
       s.life.max = Math.max(s.life.max, R()[target].life);
       log(s, '突破成功，踏入' + realmLabel(s) + '！');
       if (target === 8) s.ascended = true;
     } else {
       s.cult.xp = Math.max(0, Math.round((s.cult.xp - xpNeed(s) * 0.3) * 10) / 10);
+      s.cult.fails = s.cult.fails || {}; s.cult.fails[target] = (s.cult.fails[target] || 0) + 1;
       if (Math.random() < 0.5) { var i = HURT.indexOf(s.hurt); s.hurt = HURT[Math.min(3, i + 1)]; hurt = true; }
       log(s, '衝擊' + tname + '失敗' + (hurt ? '，反噬受傷（' + s.hurt + '）' : '') + '。');
     }
@@ -504,6 +529,6 @@ XX.engine = (function () {
     atBottleneck: atBottleneck, yearRate: yearRate, timeLabel: timeLabel, nextEvent: nextEvent, rollRoot: rollRoot,
     create: create, migrate: migrate, apply: apply, resolvePending: resolvePending,
     canCultivate: canCultivate, train: train, maxSeclude: maxSeclude, seclude: seclude,
-    breakRate: breakRate, breakthrough: breakthrough, compact: compact, pool: pool, log: log, findItem: findItem, uniqMove: uniqMove, isExtra: isExtra
+    breakRate: breakRate, breakParts: breakParts, pillBonus: pillBonus, breakthrough: breakthrough, compact: compact, pool: pool, log: log, findItem: findItem, uniqMove: uniqMove, isExtra: isExtra
   };
 })();
