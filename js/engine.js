@@ -68,6 +68,7 @@ XX.engine = (function () {
     if (!s.world.uniq) s.world.uniq = {};
     if (!s.opt) s.opt = { art: true };
     if (s.dead === undefined) s.dead = false;
+    if (s.tn == null) s.tn = 0;
     /* 舊存檔：重複入帳的獨一無二物品收回成 1 個 */
     (s.items || []).forEach(function (i) { if (i.n > 1 && isUniq(i.name, i.cat)) { log(s, '（' + i.name + '重複入帳，已收回成 1 個）'); i.n = 1; } });
     return s;
@@ -221,7 +222,15 @@ XX.engine = (function () {
   function npc(s, name) {
     name = String(name || '').trim(); if (!name || name === s.player.name) return null;
     if (!s.npcs[name]) { s.npcs[name] = { who: '', realm: '', where: '', favor: 0, rel: '陌生', avatar: '', desc: '', met: stamp(s) }; log(s, '結識' + name + '。'); }
-    return s.npcs[name];
+    var p = s.npcs[name]; p.seen = s.tn || 0; delete p.extra;   /* 有事件就算出場，從路人區回到清單 */
+    return p;
+  }
+  /* 路人：陌生、好感 0、10 回合沒有任何事件，或玩家手動移過去；不顯示在主清單，也不送進人物動向 */
+  var EXTRA_TURNS = 10;
+  function isExtra(s, name) {
+    var v = s.npcs[name]; if (!v || v.gone) return false;
+    if (v.extra) return true;
+    return (!v.rel || v.rel === '陌生') && !(v.favor | 0) && (s.tn || 0) - (v.seen || 0) >= EXTRA_TURNS;
   }
   function clamp(v, lo, hi) { v = Number(v) || 0; return Math.max(lo, Math.min(hi, v)); }
 
@@ -229,6 +238,7 @@ XX.engine = (function () {
   var HURT = ['無', '輕傷', '重傷', '瀕死'];
   function apply(s, events) {
     migrate(s);
+    if (events && events.length) s.tn = (s.tn || 0) + 1;   /* 套用過的 AI 回覆數，用來判斷人物多久沒出場 */
     var notes = [], skipped = 0;
     /* 靈石不夠還買東西：整筆交易不成立，這一區塊的花費與物品都不入帳，下回合請 AI 把劇情接回來 */
     var spend = 0, gain = 0, broke = false;
@@ -446,7 +456,7 @@ XX.engine = (function () {
     };
     if (s.world.news && s.world.news.length) o['近來天下事'] = s.world.news.slice(0, 3);
     /* 世界紀錄：最近更新的 8 位 NPC 的位置與下一個計畫（玩家看不到，只給 AI） */
-    var rec = Object.keys(s.npcs).filter(function (n) { return !s.npcs[n].gone; })
+    var rec = Object.keys(s.npcs).filter(function (n) { return !s.npcs[n].gone && !isExtra(s, n); })
       .sort(function (a, b) { return (s.npcs[b].upd || 0) - (s.npcs[a].upd || 0); }).slice(0, 8)
       .map(function (n) { var v = s.npcs[n]; return n + '＠' + (v.where || '不明') + (v.plan ? '；' + v.plan : ''); });
     if (rec.length) o['人物動向'] = rec;
@@ -494,6 +504,6 @@ XX.engine = (function () {
     atBottleneck: atBottleneck, yearRate: yearRate, timeLabel: timeLabel, nextEvent: nextEvent, rollRoot: rollRoot,
     create: create, migrate: migrate, apply: apply, resolvePending: resolvePending,
     canCultivate: canCultivate, train: train, maxSeclude: maxSeclude, seclude: seclude,
-    breakRate: breakRate, breakthrough: breakthrough, compact: compact, pool: pool, log: log, findItem: findItem, uniqMove: uniqMove
+    breakRate: breakRate, breakthrough: breakthrough, compact: compact, pool: pool, log: log, findItem: findItem, uniqMove: uniqMove, isExtra: isExtra
   };
 })();

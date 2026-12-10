@@ -171,3 +171,7 @@ h4 small{color:var(--dim);font-weight:400}
 #quests li[data-quest]:hover{color:var(--gold)}
 #items .cell[data-item]{cursor:pointer}
 #items .cell[data-item]:hover{border-color:var(--gold)}
+/* 0.6.4 人物卡手動按鈕（標記已故、移到路人） */
+.npc-acts{margin-top:6px;display:flex;gap:6px;flex-wrap:wrap}
+.npc-acts button{font-size:12px;padding:2px 8px;border:1px solid rgba(255,255,255,.18);background:transparent;color:var(--dim);border-radius:4px;cursor:pointer}
+.npc-acts button:hover{color:var(--gold);border-color:var(--gold)}

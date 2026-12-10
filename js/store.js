@@ -1,4 +1,4 @@
-/* 存檔：IndexedDB（lt-store），失敗時退回 localStorage */
+/* 存檔：IndexedDB（lt-store），失敗時退回 localStorage。v0.3.4 加 keys(prefix)：列出某前綴的存檔鍵（找回被備份的舊角色用） */
 window.XX = window.XX || {};
 XX.store = (function () {
   var DB = 'lt-store', OS = 'kv', GAME = 'xiuxian', dbp = null;
@@ -52,6 +52,22 @@ XX.store = (function () {
       });
     }).catch(function () { try { localStorage.removeItem(k(key)); } catch (e) {} return false; });
   }
+  /* 列出以 prefix 開頭的鍵（不含遊戲前綴），記憶體、IndexedDB、localStorage 三處合併 */
+  function keys(prefix) {
+    var P = k(prefix), out = {};
+    Object.keys(mem).forEach(function (x) { if (x.indexOf(prefix) === 0) out[x] = 1; });
+    try { for (var i = 0; i < localStorage.length; i++) { var lk = localStorage.key(i); if (lk && lk.indexOf(P) === 0) out[lk.slice(GAME.length + 1)] = 1; } } catch (e) {}
+    function done() { return Object.keys(out); }
+    return open().then(function (db) {
+      return new Promise(function (res) {
+        try {
+          var q = db.transaction(OS, 'readonly').objectStore(OS).getAllKeys();
+          q.onsuccess = function () { (q.result || []).forEach(function (x) { x = String(x); if (x.indexOf(P) === 0) out[x.slice(GAME.length + 1)] = 1; }); res(done()); };
+          q.onerror = function () { res(done()); };
+        } catch (e) { res(done()); }
+      });
+    }).catch(done);
+  }
   /* 檢查儲存空間能不能用：IndexedDB 或 localStorage 任一可寫入讀回即可 */
   var okp = null;
   function probe() {
@@ -74,5 +90,5 @@ XX.store = (function () {
   /* 匯出時拿掉圖片資料（匯入後會重新排隊畫圖），存檔碼才不會太長 */
   function exportCode(obj) { return btoa(unescape(encodeURIComponent(JSON.stringify(obj, function (k, v) { return k === 'data' || k === 'prev' ? undefined : v; })))); }
   function importCode(code) { return JSON.parse(decodeURIComponent(escape(atob(String(code).trim())))); }
-  return { get: get, set: set, del: del, probe: probe, exportCode: exportCode, importCode: importCode };
+  return { get: get, set: set, del: del, keys: keys, probe: probe, exportCode: exportCode, importCode: importCode };
 })();

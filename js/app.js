@@ -2,7 +2,7 @@
 (function () {
   var E = XX.engine, ST = XX.store;
   var DEMO = window.parent === window || /[?&]demo=1/.test(location.search);
-  var TAIL = '\n（以上是面板狀態，以此為準；時空列照抄時間與地點。這回合只要有花用或得到靈石物品、換地點、新人物登場、時間經過，就要在正文後輸出 xxs 區塊；同一回合有幾件事就依序列幾個事件，不要只記一件。）';
+  var TAIL = '\n（以上是面板狀態，以此為準；時空列照抄時間與地點。這回合只要有花用或得到靈石物品、換地點、新人物登場、時間經過，就要在正文後輸出 xxs 區塊；同一回合有幾件事就依序列幾個事件，不要只記一件；有人物死亡，npc 事件一定要加 gone。）';
   var S = null, conv = '', userCnt = 0, busy = false, hist = [], itemTab = '丹藥', turn = 0, recent = {};
   var $ = function (id) { return document.getElementById(id); };
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -87,9 +87,10 @@
         toast('偵測到這個對話重新開始，舊角色已備份');
       }
       /* 平台的「刪除」是清空整段對話、對話編號不變：畫面只剩開場白，存檔卻已經玩過（或是 10 分鐘前建立的舊存檔）→ 當成重新開始，舊角色備份起來 */
+      /* 不立刻清掉：平台重新開啟時可能先只顯示開場白、歷史還沒載完。10 秒後畫面還是只有開場白，才問玩家要不要重新開始 */
+      clearTimeout(wipeT); if (u > 0 && $('modal').dataset.wipe) { delete $('modal').dataset.wipe; closeModal(); }
       if (s && u === 0 && (s.uSeen === undefined ? Date.now() - (s.created || 0) > 600000 : s.uSeen > 0)) {
-        ST.set(key() + '~old~' + Date.now(), s); ST.del(key()); clearTimeout(bakT); post({ t: 'bak', conv: conv, code: '' });
-        s = null; RW.clear(); toast('這個對話被清空重來了，舊角色已備份');
+        var wid = id; wipeT = setTimeout(function () { if (conv === wid && userCnt === 0 && S) askWipe(); }, 10000);
       }
       if (s && u > (s.uSeen | 0)) { s.uSeen = u; ST.set(key(), s); }
       if (s && s.runSig === undefined) { s.runSig = curRun; ST.set(key(), s); }   /* 舊存檔：認定是目前這一輪 */
@@ -97,6 +98,30 @@
       S = null; render(); arm();
       if (u === 0) openCreate(); else openNoSave();
     });
+  }
+
+  var wipeT = 0;
+  function askWipe() {
+    var nm = S.player.name;
+    $('modal').dataset.wipe = '1';
+    modal('<h3>這個對話好像清空重來了</h3><p>畫面上只剩開場白，但面板裡還有「' + esc(nm) + '」的存檔。</p>' +
+      '<p class="small">如果你剛刪除了對話、想重新開始，選「重新創角」，舊角色會另外備份。如果只是畫面還沒載完，選「繼續用原本的角色」。</p>' +
+      '<div class="nav"><button class="btn" id="wpKeep">繼續用原本的角色</button><button class="btn pri" id="wpNew">重新創角</button></div>');
+    $('wpKeep').onclick = function () { delete $('modal').dataset.wipe; S.uSeen = 0; save(); closeModal(); };
+    $('wpNew').onclick = function () {
+      delete $('modal').dataset.wipe;
+      ST.set(key() + '~old~' + Date.now(), S); ST.del(key()); clearTimeout(bakT); post({ t: 'bak', conv: conv, code: '' });
+      S = null; RW.clear(); render(); arm(); closeModal(); toast('舊角色已備份：' + nm); openCreate();
+    };
+  }
+  /* 找回這個對話被備份起來的舊角色（~old~），挑最新的一份 */
+  function findOld() {
+    var pre = key() + '~old~';
+    return ST.keys(pre).then(function (ks) {
+      if (!ks.length) return null;
+      ks.sort(function (a, b) { return (+b.slice(pre.length) || 0) - (+a.slice(pre.length) || 0); });
+      return ST.get(ks[0]).then(function (s) { return s && s.player ? { key: ks[0], s: s } : null; });
+    }).catch(function () { return null; });
   }
 
   function onEvents(d) {
@@ -264,7 +289,8 @@
     }).join('');
     /* 人物欄：活著的依最近互動排前面，已故的收進底部摺疊區 */
     var all = Object.keys(S.npcs), byUpd = function (a, b) { return (S.npcs[b].upd || 0) - (S.npcs[a].upd || 0); };
-    var live = all.filter(function (n) { return !S.npcs[n].gone; }).sort(byUpd);
+    var live = all.filter(function (n) { return !S.npcs[n].gone && !E.isExtra(S, n); }).sort(byUpd);
+    var extra = all.filter(function (n) { return E.isExtra(S, n); }).sort(byUpd);
     var dead = all.filter(function (n) { return S.npcs[n].gone; }).sort(byUpd);
     function npcRow(n) {
       var v = S.npcs[n], c = XX.REL[v.rel] || '#8a8f98';
@@ -272,11 +298,14 @@
         '<span class="nm"><b>' + esc(n) + '</b><small>' + esc([v.who, v.realm].filter(Boolean).join('・')) + '</small></span>' +
         '<span class="fv" style="color:' + c + '">' + (v.gone ? '✝' : esc(v.rel || '陌生') + ' ' + (v.favor | 0)) + '</span></summary>' +
         '<div class="bd">' + (npcPic(n, v) ? '<img class="npc-pic" src="' + esc(npcPic(n, v)) + '" data-zoom="' + esc(npcPic(n, v)) + '" alt="">' : '') +
-        esc(v.desc || '') + (v.gone ? '<br>✝ ' + esc(v.gone) : '') + '</div></details>';
+        esc(v.desc || '') + (v.gone ? '<br>✝ ' + esc(v.gone) : '') +
+        '<div class="npc-acts">' + (v.gone ? '<button data-nact="alive" data-n="' + esc(n) + '">其實還活著</button>' :
+          '<button data-nact="dead" data-n="' + esc(n) + '">標記已故</button>' + (E.isExtra(S, n) ? '<button data-nact="back" data-n="' + esc(n) + '">移回清單</button>' : '<button data-nact="extra" data-n="' + esc(n) + '">移到路人</button>')) + '</div></div></details>';
     }
-    $('npcCount').textContent = all.length ? '（' + live.length + (dead.length ? '・已故' + dead.length : '') + '）' : '';
-    var openDead = $('npcDead') && $('npcDead').open;
+    $('npcCount').textContent = all.length ? '（' + live.length + (extra.length ? '・路人' + extra.length : '') + (dead.length ? '・已故' + dead.length : '') + '）' : '';
+    var openDead = $('npcDead') && $('npcDead').open, openExtra = $('npcExtra') && $('npcExtra').open;
     $('npcs').innerHTML = all.length ? live.map(npcRow).join('') +
+      (extra.length ? '<details id="npcExtra" class="npc-dead"' + (openExtra ? ' open' : '') + '><summary>路人（' + extra.length + '）</summary>' + extra.map(npcRow).join('') + '</details>' : '') +
       (dead.length ? '<details id="npcDead" class="npc-dead"' + (openDead ? ' open' : '') + '><summary>已故（' + dead.length + '）</summary>' + dead.map(npcRow).join('') + '</details>' : '')
       : '<p class="small">還沒有認識的人。</p>';
 
@@ -310,6 +339,30 @@
     }
     $('qDone').onclick = function () { end('完成'); };
     $('qGiveUp').onclick = function () { end('放棄'); };
+  });
+  /* 人物手動處理：AI 漏送死亡事件時玩家自己標記已故；一次性的路人收進路人區。死活的更正下回合告訴 AI */
+  $('npcs').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-nact]'); if (!b || !S) return;
+    var n = b.dataset.n, v = S.npcs[n], act = b.dataset.nact; if (!v) return;
+    function fix(t) { S.fix = (S.fix ? S.fix + '；' : '') + t; }
+    if (act === 'dead') {
+      modal('<h3>✝ ' + esc(n) + '</h3><div class="fld"><label>怎麼死的（下回合會告訴 AI）</label><input id="ngWhy" maxlength="20" value="已身亡"></div>' +
+        '<div class="nav"><button class="btn" data-a="close">取消</button><button class="btn pri" id="ngGo">標記已故</button></div>');
+      $('ngGo').onclick = function () {
+        var why = ($('ngWhy').value || '已身亡').trim().slice(0, 20) || '已身亡';
+        v.gone = why; delete v.extra;
+        fix('玩家更正：「' + n + '」已經死亡（' + why + '），之後不要再讓他出場或行動');
+        E.log(S, n + '已故：' + why + '（手動）'); save(); render(); closeModal(); toast(n + ' 已標記為已故');
+      };
+    } else if (act === 'alive') {
+      delete v.gone; v.seen = S.tn || 0;
+      fix('玩家更正：「' + n + '」其實還活著');
+      E.log(S, n + '其實還活著（手動）'); save(); render(); toast(n + ' 移回清單');
+    } else if (act === 'extra') {
+      v.extra = 1; save(); render(); toast(n + ' 已移到路人');
+    } else if (act === 'back') {
+      delete v.extra; v.seen = S.tn || 0; save(); render(); toast(n + ' 移回清單');
+    }
   });
   /* 物品手動處理：AI 漏扣時玩家自己扣掉或丟棄；下回合告訴 AI */
   $('items').addEventListener('click', function (e) {
@@ -445,12 +498,17 @@
     };
   }
   function openNoSave() {
-    ST.get('last').then(function (last) {
+    Promise.all([ST.get('last'), findOld()]).then(function (r) {
+      var last = r[0], old = r[1];
       modal('<h3>這個對話還沒有角色</h3><p>這是已經開始的對話，但面板裡沒有它的存檔。</p>' +
-        (last ? '<p><button class="btn pri" id="nsLast">沿用最近的角色：' + esc(last.name) + '</button></p>' : '') +
+        (old ? '<p><button class="btn pri" id="nsOld">找回這個對話之前的角色：' + esc(old.s.player.name) + '（' + esc(E.realmLabel(old.s)) + '）</button></p>' : '') +
+        (last ? '<p><button class="btn' + (old ? '' : ' pri') + '" id="nsLast">沿用最近的角色：' + esc(last.name) + '</button></p>' : '') +
         '<p><button class="btn" id="nsImp">匯入存檔碼</button> <button class="btn" id="nsNew">重新創角</button></p>');
       if (last) $('nsLast').onclick = function () {
         ST.get('conv:' + last.conv).then(function (s) { if (!s) return toast('找不到最近的存檔'); s.conv = conv; s.runSig = curRun; s.uSeen = userCnt; S = s; RW.clear(); save(); render(); closeModal(); toast('已沿用：' + s.player.name); });
+      };
+      if (old) $('nsOld').onclick = function () {
+        var s = E.migrate(old.s); s.conv = conv; s.runSig = curRun; s.uSeen = userCnt; S = s; RW.clear(); save(); render(); closeModal(); toast('已找回：' + s.player.name);
       };
       $('nsImp').onclick = openMenu;
       $('nsNew').onclick = openCreate;
