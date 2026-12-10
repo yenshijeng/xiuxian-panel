@@ -1,5 +1,5 @@
 (function(){
-/* 滄瀾界修仙面板 載入器 v0.5：v0.5 載入 lt-model.js，面板頂欄可直接換 AI 模型（代點平台的選模型頁，選模型頁期間暫停掃描對話）。v0.3：改放 GitHub Pages，由版面規則的小片段載入；v0.3 存檔備份、對話 ID 黏著、載入失敗說明、站內換卡重載。v0.2：從異世界迷宮載入器 v1.3 分支；v0.2 同一對話重新開始時只看最後一則開場白之後 */
+/* 滄瀾界修仙面板 載入器 v0.6：v0.6 回溯／重說／改寫偵測（共用模組 LTRewind 的宿主端）：事件帶 pu、每秒回報訊息指紋清單 tl。v0.5：v0.5 載入 lt-model.js，面板頂欄可直接換 AI 模型（代點平台的選模型頁，選模型頁期間暫停掃描對話）。v0.3：改放 GitHub Pages，由版面規則的小片段載入；v0.3 存檔備份、對話 ID 黏著、載入失敗說明、站內換卡重載。v0.2：從異世界迷宮載入器 v1.3 分支；v0.2 同一對話重新開始時只看最後一則開場白之後 */
 if(window.XXS)return;
 var URL_='https://yenshijeng.github.io/xiuxian-panel/',SEEN='xx.embed.seen.v1',UIK='xx.embed.ui.v1',OPN='[['+'XXS]]',CLS='[['+'/XXS]]',TAILK='（以上是'+'面板狀態';
 function lg(k){try{return localStorage.getItem(k)}catch(e){return null}}
@@ -45,12 +45,21 @@ if(!keep)setOpen(false);return '已填入輸入框，請按送出'}
 /* AI 事件區塊 */
 var RX=/"protocol"\s*:\s*"xiuxian\/v1"/;
 function mpage(){return !!(window.LTModel&&LTModel.busyPage())||location.pathname.indexOf('modelSelect')>=0}
+function evNode(m){var a=[].slice.call(m.querySelectorAll('pre code,.xx-ev'));for(var i=0;i<a.length;i++){var c=a[i],t=c.textContent||'';if(t.indexOf(OPN)>=0)continue;if(RX.test(t)||((' '+(c.className||'')+' ').indexOf(' language-xxs ')>=0&&/"type"\s*:/.test(t)))return c}return null}
+function evKey(c,mm){var t=c.textContent||'',hd=mm?(mm.textContent||'').replace(/\s+/g,'').slice(0,160):'';return djb(t)+':'+t.length+':'+djb(hd)}
+/* 回溯偵測（LTRewind）：玩家訊息指紋、AI 回覆接在哪句玩家訊息後面 */
+function nrm(t){return String(t||'').replace(/\s+/g,'').slice(0,200)}
+function uFp(m){return 'u'+djb(nrm(userText(m)))}
+function puOf(mm,all){var i=all.indexOf(mm);if(i<0)return '';var j=i-1;while(j>=0&&!isUser(all[j]))j--;if(j<0)return '';var p=j-1;while(p>=0&&isUser(all[p]))p--;var ph=p>=0?(all[p].textContent||'').replace(/\s+/g,'').slice(0,160):'';return String(djb(nrm(userText(all[j]))+'|'+ph))}
 function scan(){if(!ready||mpage())return;
 var nodes=[].slice.call(document.querySelectorAll('pre code,.xx-ev')).filter(function(c){return !root.contains(c)});
-var W=welc().el;
+var w=welc(),W=w.el;
 nodes.forEach(function(c){var t=c.textContent||'';if(t.indexOf(OPN)>=0)return;if(!RX.test(t)&&!((' '+(c.className||'')+' ').indexOf(' language-xxs ')>=0&&/"type"\s*:/.test(t)))return;
 var mm=c.closest('.message-item,[data-lt="message"]');if(mm&&isUser(mm))return;if(mm&&before(mm,W))return;
-var hd=mm?(mm.textContent||'').replace(/\s+/g,'').slice(0,160):'',k=djb(t)+':'+t.length+':'+djb(hd);if(seen[k]||wait[k])return;wait[k]=1;send({t:'events',id:k,text:t})})}
+var k=evKey(c,mm);if(seen[k]||wait[k])return;wait[k]=1;send({t:'events',id:k,text:t,pu:mm?puOf(mm,w.all):''})})}
+var tlSig='',tlN=0,tlSent='',cvId='';function tlScan(){if(!ready||mpage()||waiting)return;var w=welc(),all=(w.i>0?w.all.slice(w.i):w.all).slice(-60),list=[];
+all.forEach(function(m){if(isUser(m)){var t=userText(m);if(t)list.push(uFp(m))}else{var c=evNode(m);if(c)list.push(evKey(c,m))}});
+if(!list.length)return;var sig=cvId+'|'+list.join(',');if(sig!==tlSig){tlSig=sig;tlN=0;return}if(++tlN<3||sig===tlSent)return;tlSent=sig;send({t:'tl',conv:cvId,list:list})}
 function loreAdd(A,t){var keys=(A.lk||[]).slice(),pool=A.pool||[];if(!pool.length)return{obj:A.obj,keys:keys};var x=String(t||'').replace(/[​\s]/g,''),hit=pool.filter(function(e){return (e.a||[]).some(function(k){return k&&k.length>=2&&x.indexOf(k)>=0})}).slice(0,A.mx||6);if(!hit.length)return{obj:A.obj,keys:keys};
 var o=JSON.parse(JSON.stringify(A.obj));hit.forEach(function(e){if(!Array.isArray(o[e.c]))o[e.c]=[];o[e.c].push(e.l);keys.push(e.k)});return{obj:o,keys:keys}}
 function blkTxt(el){var c=el.cloneNode(true);[].forEach.call(c.querySelectorAll('br'),function(b){b.replaceWith('\n')});return (c.textContent||'').replace(/\n{3,}/g,'\n\n').trim()}
@@ -98,10 +107,10 @@ function stickId(id,w,u){var fp=convFp(w);if(!stick||!id){if(id)stick={id:id,fp:
 if(id===stick.id){stick.fp=fp;stick.u=u;return id}
 if(u>0&&fp===stick.fp&&u>=stick.u){stick.u=u;return stick.id}
 stick={id:id,fp:fp,u:u};return id}
-var cvLast=null,cvPrev='',cvN=0;function convWatch(force){if(!ready||mpage())return;var ai=msgs('.message-item.is-ai,[data-lt="message"][data-lt-role="ai"]').length;if(!ai)return;var w=welc(),u=(w.i>0?w.all.slice(w.i):w.all).filter(isUser).length,id=stickId(convId(),w,u),k=id+'|'+(u>0?1:0)+'|'+w.run;if(k!==cvPrev){cvPrev=k;cvN=0}cvN++;if(cvN<2)return;if(!force&&k===cvLast)return;cvLast=k;send({t:'conv',id:id,u:u,run:w.run,bak:bakGet(id)})}
+var cvLast=null,cvPrev='',cvN=0;function convWatch(force){if(!ready||mpage())return;var ai=msgs('.message-item.is-ai,[data-lt="message"][data-lt-role="ai"]').length;if(!ai)return;var w=welc(),u=(w.i>0?w.all.slice(w.i):w.all).filter(isUser).length,id=stickId(convId(),w,u),k=id+'|'+(u>0?1:0)+'|'+w.run;if(k!==cvPrev){cvPrev=k;cvN=0}cvN++;if(cvN<2)return;if(!force&&k===cvLast)return;cvLast=k;cvId=id;send({t:'conv',id:id,u:u,run:w.run,bak:bakGet(id)})}
 function onMsg(e){var d=e.data;if(!d||d.lt!==1||!frame||e.source!==frame.contentWindow)return;
 if(typeof d.t==='string'&&d.t.indexOf('model:')===0){if(window.LTModel)LTModel.handle(d);else send({t:d.t==='model:pick'?'model:res':d.t,ok:false,err:'模型切換模組還沒載入，請稍後再試'});return}
-if(d.t==='hello'){ready=true;failHide();cvLast=null;histSig='';setTimeout(function(){if(window.LTModel)LTModel.handle({t:'model:cur?'})},800);setTimeout(histScan,300);setTimeout(function(){convWatch(true)},1200)}
+if(d.t==='hello'){ready=true;failHide();cvLast=null;histSig='';tlSent='';setTimeout(function(){if(window.LTModel)LTModel.handle({t:'model:cur?'})},800);setTimeout(histScan,300);setTimeout(function(){convWatch(true)},1200)}
 else if(d.t==='min')setOpen(false);
 else if(d.t==='bak')bakPut(d.conv,d.code);
 else if(d.t==='fill')send({t:'fillres',s:fill(d.text,d.send,d.keep,d.safe)});
@@ -123,7 +132,7 @@ document.body.appendChild(root);ui();if(open)watch();try{netHook()}catch(e){}
 /* 模型切換模組（共用檔，宿主端） */
 function ltmAttach(){if(window.LTModel)LTModel.attach({send:send,hide:function(){setOpen(false)}})}
 if(window.LTModel)ltmAttach();else{var lm=document.createElement('script');lm.src=URL_+'loader/lt-model.js?_='+Math.floor(Date.now()/600000);lm.onload=ltmAttach;document.head.appendChild(lm)}
-window.XXS={ver:'0.5',dispose:dispose};
+window.XXS={ver:'0.6',dispose:dispose};
 try{if(window.luna){
 if(typeof luna.beforeSend==='function')luna.beforeSend(function(t){try{
 if(typeof t!=='string'||!t.trim()||t.indexOf(OPN)>=0||!armed)return t;
@@ -138,5 +147,5 @@ if(away){away=false;cvLast=null;histSig=''}
 if(root)root.style.display=location.pathname.indexOf('historySelect')<0?'':'none';
 if(!root.isConnected){dispose();return}
 var g=document.body.innerText.indexOf('正在'+'回覆')>=0||thinking()||!!document.querySelector('[data-lt="send"].is-stop');if(g){gseen=Date.now();wOn()}else if(waiting&&Date.now()-gseen>2500&&Date.now()-wStart>3000)wOff();if(waiting)ui();
-if(!document.hidden&&!mpage()){scan();histScan();convWatch();if(window.LTModel)LTModel.tick()}}catch(e){}},1000);
+if(!document.hidden&&!mpage()){scan();histScan();convWatch();tlScan();if(window.LTModel)LTModel.tick()}}catch(e){}},1000);
 })();

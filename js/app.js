@@ -15,6 +15,7 @@
     else if (d.t === 'busy') setBusy(!!d.on);
     else if (d.t === 'conv') onConv(d.id || '', d.u | 0, d.run || '', d.bak || '');
     else if (d.t === 'events') onEvents(d);
+    else if (d.t === 'tl') { if (S && d.conv === conv) RW.timeline(d); }
     else if (d.t === 'consumed') onConsumed(d.lore || []);
     else if (d.t === 'fillres') { if (d.s && d.s.indexOf('已送出') < 0) toast(d.s); }
     else if (typeof d.t === 'string' && d.t.indexOf('model:') === 0 && window.LTModelUI) LTModelUI.handle(d);
@@ -29,6 +30,10 @@
 
   /* ---------- 存檔 ---------- */
   function key() { return 'conv:' + (conv || 'none'); }
+  /* 回溯／重說／改寫（共用模組 LTRewind）：最近 10 回合的快照，平台刪掉或換掉訊息時把數值退回去 */
+  var RW = window.LTRewind;
+  RW.init({ get: function () { return S; }, set: function (s) { S = E.migrate(s); save(); render(); checkEnd(); }, store: ST,
+    key: function () { return 'rw:' + (conv || 'none'); }, keep: ['ver', 'conv', 'created', 'runSig', 'uSeen', 'opt', 'seq'], toast: function (m) { toast(m); }, max: 10 });
   function save() {
     if (!S) return;
     ST.set(key(), S); ST.set('last', { conv: conv, name: S.player.name, at: Date.now() });
@@ -70,6 +75,7 @@
   function onConv(id, u, run, bakCode) {
     var same = !!S && id === conv, mine = S;
     conv = id; userCnt = u; curRun = run || '';
+    RW.load();
     ST.get(key()).then(function (s) {
       /* 儲存空間讀不到，但面板手上就是這個對話的角色：照用 */
       if (!s && same && S === mine) { s = JSON.parse(JSON.stringify(S)); ST.set(key(), s); }
@@ -77,13 +83,13 @@
       if (!s && bakCode) { try { var b = ST.importCode(bakCode); if (b && b.player) { s = b; ST.set(key(), s); toast('已從備份讀回：' + b.player.name); } } catch (e) {} }
       if (s && curRun && s.runSig !== undefined && s.runSig !== curRun) {
         ST.set(key() + '~old~' + (s.runSig || '0'), s);
-        s = null; ST.del(key());
+        s = null; ST.del(key()); RW.clear();
         toast('偵測到這個對話重新開始，舊角色已備份');
       }
       /* 平台的「刪除」是清空整段對話、對話編號不變：畫面只剩開場白，存檔卻已經玩過（或是 10 分鐘前建立的舊存檔）→ 當成重新開始，舊角色備份起來 */
       if (s && u === 0 && (s.uSeen === undefined ? Date.now() - (s.created || 0) > 600000 : s.uSeen > 0)) {
         ST.set(key() + '~old~' + Date.now(), s); ST.del(key()); clearTimeout(bakT); post({ t: 'bak', conv: conv, code: '' });
-        s = null; toast('這個對話被清空重來了，舊角色已備份');
+        s = null; RW.clear(); toast('這個對話被清空重來了，舊角色已備份');
       }
       if (s && u > (s.uSeen | 0)) { s.uSeen = u; ST.set(key(), s); }
       if (s && s.runSig === undefined) { s.runSig = curRun; ST.set(key(), s); }   /* 舊存檔：認定是目前這一輪 */
@@ -101,6 +107,7 @@
       var m = txt.match(/\{[\s\S]*\}/); if (m) { try { j = JSON.parse(m[0]); } catch (e2) {} }
     }
     if (!j || !Array.isArray(j.events)) { post({ t: 'ingested', id: d.id, status: 'ok', msg: '事件格式無法解析，已略過' }); return; }
+    RW.beforeEvents({ id: d.id, pu: d.pu });
     var r = E.apply(S, j.events);
     save(); render();
     post({ t: 'ingested', id: d.id, status: 'ok', msg: r.msg });
@@ -429,12 +436,12 @@
     $('mExp').onclick = function () { if (!S) return toast('沒有角色'); expCode(function (code) { $('mCode').value = code; $('mCode').select(); toast('存檔碼已產生，按「複製」帶走'); }); };
     $('mCopy').onclick = function () { copyBox($('mCode')); };
     $('mImp').onclick = function () {
-      try { var s = ST.importCode($('mCode').value); if (!s || !s.player) throw 0; s = impFix(s); s.conv = conv; s.runSig = curRun; s.uSeen = userCnt; S = s; save(); render(); closeModal(); toast('已匯入：' + s.player.name); }
+      try { var s = ST.importCode($('mCode').value); if (!s || !s.player) throw 0; s = impFix(s); s.conv = conv; s.runSig = curRun; s.uSeen = userCnt; S = s; RW.clear(); save(); render(); closeModal(); toast('已匯入：' + s.player.name); }
       catch (e) { toast('存檔碼無法讀取'); }
     };
     $('mReset').onclick = function () {
       if (!confirm('確定刪除這個對話的角色？')) return;
-      ST.del(key()); clearTimeout(bakT); post({ t: 'bak', conv: conv, code: '' }); S = null; render(); arm(); closeModal(); openCreate();
+      ST.del(key()); clearTimeout(bakT); post({ t: 'bak', conv: conv, code: '' }); S = null; RW.clear(); render(); arm(); closeModal(); openCreate();
     };
   }
   function openNoSave() {
@@ -443,7 +450,7 @@
         (last ? '<p><button class="btn pri" id="nsLast">沿用最近的角色：' + esc(last.name) + '</button></p>' : '') +
         '<p><button class="btn" id="nsImp">匯入存檔碼</button> <button class="btn" id="nsNew">重新創角</button></p>');
       if (last) $('nsLast').onclick = function () {
-        ST.get('conv:' + last.conv).then(function (s) { if (!s) return toast('找不到最近的存檔'); s.conv = conv; s.runSig = curRun; s.uSeen = userCnt; S = s; save(); render(); closeModal(); toast('已沿用：' + s.player.name); });
+        ST.get('conv:' + last.conv).then(function (s) { if (!s) return toast('找不到最近的存檔'); s.conv = conv; s.runSig = curRun; s.uSeen = userCnt; S = s; RW.clear(); save(); render(); closeModal(); toast('已沿用：' + s.player.name); });
       };
       $('nsImp').onclick = openMenu;
       $('nsNew').onclick = openCreate;
@@ -517,7 +524,7 @@
   }
   function finishCreate() {
     var o = org();
-    S = E.create({ origin: cc.origin, name: cc.name, gender: cc.gender, root: cc.root, body: cc.body, form: cc.form, look: cc.look, outfit: cc.outfit }, conv); S.uSeen = 0;
+    S = E.create({ origin: cc.origin, name: cc.name, gender: cc.gender, root: cc.root, body: cc.body, form: cc.form, look: cc.look, outfit: cc.outfit }, conv); S.uSeen = 0; RW.clear();
     S.runSig = curRun;
     delete $('modal').dataset.lock; closeModal();
     save(); render();
@@ -537,7 +544,7 @@
   });
 
   /* ---------- 修煉、閉關、突破 ---------- */
-  function act(text) { save(); render(); post({ t: 'fill', text: text, send: true, keep: true }); checkEnd(); }
+  function act(text, pre) { RW.sent(text, pre); save(); render(); post({ t: 'fill', text: text, send: true, keep: true }); checkEnd(); }
   function openTrain() {
     var why = E.canCultivate(S); if (why) return modal('<h3>🧘 修煉</h3><p>' + why + '</p>');
     var rate = E.yearRate(S);
@@ -545,8 +552,8 @@
       '<div class="chips">' + [1, 7, 30, 90].map(function (d) { return '<button data-days="' + d + '">' + d + ' 日<br><small>+' + (Math.round(rate * d / 360 * 10) / 10) + '</small></button>'; }).join('') + '</div>');
     $('mBody').querySelector('.chips').onclick = function (e) {
       var b = e.target.closest('[data-days]'); if (!b) return;
-      var d = +b.dataset.days, r = E.train(S, d); closeModal();
-      act('【修煉】在' + (S.place || '原地') + '打坐' + d + '日。（面板已結算：修為+' + r.gain + (r.ups.length ? '，晉升' + r.ups[r.ups.length - 1] : '') + (r.bottleneck ? '，已到瓶頸' : '') + '）請描寫修煉過程與心境，不改變結果；時間與修為面板已算好，不要再送 time、xp。');
+      var d = +b.dataset.days, pre = RW.snap(), r = E.train(S, d); closeModal();
+      act('【修煉】在' + (S.place || '原地') + '打坐' + d + '日。（面板已結算：修為+' + r.gain + (r.ups.length ? '，晉升' + r.ups[r.ups.length - 1] : '') + (r.bottleneck ? '，已到瓶頸' : '') + '）請描寫修煉過程與心境，不改變結果；時間與修為面板已算好，不要再送 time、xp。', pre);
     };
   }
   function openSeclude() {
@@ -560,9 +567,9 @@
     function go(y) {
       y = Math.max(1, Math.min(mx, parseInt(y, 10) || 1));
       if (y >= 10 && !confirm('閉關 ' + y + ' 年，出關時已是' + XX.ERA + (S.time.year + y) + '年。確定？')) return;
-      var r = E.seclude(S, y); closeModal();
+      var pre = RW.snap(), r = E.seclude(S, y); closeModal();
       var ev = r.fired.length ? r.fired.map(function (e, i) { return '①②③④⑤⑥⑦⑧⑨'.charAt(i) + e.name + '（' + e.where + '）：' + e.text; }).join('') : '無特別大事。';
-      act('【閉關】在' + (S.place || '原地') + '閉關' + r.years + '年，出關時' + r.after + '（閉關前' + r.before + '）' + (r.wasted ? '，其中' + r.wasted + '年卡在瓶頸' : '') + '。期間天下大事：' + ev + '請描寫出關所見與人事變化；時間與修為面板已算好，不要再送 time、xp。');
+      act('【閉關】在' + (S.place || '原地') + '閉關' + r.years + '年，出關時' + r.after + '（閉關前' + r.before + '）' + (r.wasted ? '，其中' + r.wasted + '年卡在瓶頸' : '') + '。期間天下大事：' + ev + '請描寫出關所見與人事變化；時間與修為面板已算好，不要再送 time、xp。', pre);
     }
     $('mBody').querySelector('.chips').onclick = function (e) { var b = e.target.closest('[data-y]'); if (b) go(b.dataset.y); };
     $('sdGo').onclick = function () { go($('sdY').value); };
@@ -582,9 +589,9 @@
       $('brRate').textContent = E.breakRate(S, p.length) + '%';
     };
     $('brGo').onclick = function () {
-      var r = E.breakthrough(S, picked()); closeModal();
+      var pre = RW.snap(), r = E.breakthrough(S, picked()); closeModal();
       toast(r.ok ? '突破成功！' : '突破失敗' + (r.hurt ? '，反噬受傷' : ''));
-      act('【突破】衝擊' + r.target + '：' + (r.ok ? '成功' : '失敗' + (r.hurt ? '（反噬受傷）' : '')) + '。請描寫過程與結果，不改變結果。');
+      act('【突破】衝擊' + r.target + '：' + (r.ok ? '成功' : '失敗' + (r.hurt ? '（反噬受傷）' : '')) + '。請描寫過程與結果，不改變結果。', pre);
     };
   }
 
@@ -602,7 +609,7 @@
     $('endCopy').onclick = function () { copyBox($('endCode')); };
     $('endNew').onclick = function () {
       if (!confirm('刪除這個角色？建議另開新對話再創角。')) return;
-      ST.del(key()); clearTimeout(bakT); post({ t: 'bak', conv: conv, code: '' }); S = null; delete $('modal').dataset.lock; render(); arm(); openCreate();
+      ST.del(key()); clearTimeout(bakT); post({ t: 'bak', conv: conv, code: '' }); S = null; RW.clear(); delete $('modal').dataset.lock; render(); arm(); openCreate();
     };
   }
 
