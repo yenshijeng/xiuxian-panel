@@ -12,7 +12,7 @@
     { t:'lnp-img-ready' }                                   載入完成
     { t:'lnp-img-ok', id, data:'data:image/jpeg;base64,…', by:'hf'|'worker'|'poll' }
     { t:'lnp-img-limit', id, wait:毫秒 }                    額度用完，晚點再排
-    { t:'lnp-img-fail', id }                                真的失敗
+    { t:'lnp-img-fail', id }                                真的失敗（含 HF 安全過濾的方形擋圖，會先改走下一家）
 
   固定規則（父頁改不掉）：
     只接受 lunatalk.ai 的請求；一律成年、衣著完整；裸露字眼直接刪掉（沿用 img.js 的 XX.ART.nude）。
@@ -36,13 +36,11 @@
     return 'https://image.pollinations.ai/prompt/' + encodeURIComponent(prompt) +
       '?width=' + w + '&height=' + h + '&seed=' + seed + '&nologo=true&model=flux';
   }
-  function shrink(blob, outW) {
-    return createImageBitmap(blob).then(function (bmp) {
-      var w = Math.min(outW, bmp.width), h = Math.round(w * bmp.height / bmp.width);
-      var cv = document.createElement('canvas'); cv.width = w; cv.height = h;
-      cv.getContext('2d').drawImage(bmp, 0, 0, w, h);
-      return cv.toDataURL('image/jpeg', 0.85);
-    });
+  function shrink(bmp, outW) {
+    var w = Math.min(outW, bmp.width), h = Math.round(w * bmp.height / bmp.width);
+    var cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+    cv.getContext('2d').drawImage(bmp, 0, 0, w, h);
+    return Promise.resolve(cv.toDataURL('image/jpeg', 0.85));
   }
   function pump() {
     if (busy || !q.length) return;
@@ -51,9 +49,23 @@
     var w = Math.min(1024, Math.max(256, +m.w || 576)), h = Math.min(1280, Math.max(256, +m.h || 768));
     var seed = Math.abs(parseInt(m.seed, 10) || 0) % 2147483647;
     var prompt = [clean(m.look), clean(m.scene), SAFE].filter(Boolean).join(', ');
-    XX.gen.blob(pollUrl(prompt, w, h, seed)).then(function (b) {
-      var by = b.provider;
-      return shrink(b, Math.min(768, +m.out || 384)).then(function (data) {
+    var url = pollUrl(prompt, w, h, seed);
+    /* HF Z-Image 的安全過濾會回一張方形「maybe not safe」黑板圖：比例和要的不一樣就當失敗，
+       讓 HF 冷卻 30 分鐘、改走下一家（Worker → 家裡的 ComfyUI → Workers AI） */
+    function get(tries) {
+      return XX.gen.blob(url).then(function (b) {
+        return createImageBitmap(b).then(function (bmp) {
+          var off = Math.abs(bmp.width / bmp.height - w / h) > 0.08;
+          if (!off) return { b: b, bmp: bmp };
+          XX.gen.cool[b.provider] = Date.now() + 30 * 60000;
+          if (tries > 0) return get(tries - 1);
+          throw { kind: 'fail' };
+        });
+      });
+    }
+    get(2).then(function (r) {
+      var by = r.b.provider;
+      return shrink(r.bmp, Math.min(768, +m.out || 384)).then(function (data) {
         src.postMessage({ t: 'lnp-img-ok', id: m.id, data: data, by: by }, origin);
       });
     }).catch(function (e) {
