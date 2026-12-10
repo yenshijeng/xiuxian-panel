@@ -280,7 +280,7 @@
     var its = S.items.filter(function (i) { return i.cat === itemTab; });
     $('items').innerHTML = its.length ? its.map(function (i) {
       var isrc = XX.img.src(i.img);
-      return '<div class="cell' + (isrc ? ' has-img' : '') + '" data-item="' + esc(i.name) + '"' + (isrc ? ' style="background-image:url(' + esc(isrc) + ')"' : '') + ' data-tip="' + esc(i.name + '：' + (i.desc || '') + (i.from ? '（' + i.from + '）' : '') + '（點一下可以扣除或丟棄）') + '"><b>' + esc(i.name) + '</b>' + (i.n > 1 ? '<i>×' + i.n + '</i>' : '') + '</div>';
+      return '<div class="cell' + (isrc ? ' has-img' : '') + '" data-item="' + esc(i.name) + '"' + (isrc ? ' style="background-image:url(' + esc(isrc) + ')"' : '') + ' data-tip="' + esc((i.uq ? '✦天地唯一　' : '') + i.name + '：' + (i.desc || '') + (i.from ? '（' + i.from + '）' : '') + '（點一下可以扣除或丟棄）') + '"><b>' + (i.uq ? '✦' : '') + esc(i.name) + '</b>' + (i.n > 1 ? '<i>×' + i.n + '</i>' : '') + '</div>';
     }).join('') : '<div class="none">空</div>';
 
     var qs = S.quests.filter(function (q) { return !q.done; });
@@ -315,7 +315,7 @@
       '<p class="small">劇情裡已經用掉、面板卻沒扣，可以在這裡手動扣除。下一回合會告訴 AI。</p>' +
       '<div class="nav"><button class="btn" data-a="close">取消</button><button class="btn" id="iDrop">全部丟棄</button><button class="btn pri" id="iUse">扣除 1 個</button></div>');
     function done(n, how) {
-      it.n -= n; if (it.n <= 0) S.items.splice(S.items.indexOf(it), 1);
+      it.n -= n; if (it.n <= 0) { S.items.splice(S.items.indexOf(it), 1); E.uniqMove(S, it, how === '扣除' ? 'used' : 'lost'); }
       S.fix = (S.fix ? S.fix + '；' : '') + '玩家在面板上' + how + '「' + it.name + '」' + (how === '扣除' ? '×' + n + '（劇情中已用掉）' : '') + '，不必再送這件物品的 use 事件';
       E.log(S, how + it.name + (n > 1 ? '×' + n : '') + '（手動）');
       save(); render(); closeModal(); toast(how + '：' + it.name);
