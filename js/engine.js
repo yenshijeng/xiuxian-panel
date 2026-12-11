@@ -242,7 +242,10 @@ XX.engine = (function () {
     var notes = [], skipped = 0;
     /* 靈石不夠還買東西：整筆交易不成立，這一區塊的花費與物品都不入帳，下回合請 AI 把劇情接回來 */
     var spend = 0, gain = 0, broke = false;
-    (events || []).forEach(function (e) { if (e && e.type === 'stones') { var v = Math.round(+e.n || 0); if (v < 0) spend -= v; else gain += Math.min(v, XX.STONE_CAP[s.cult.realm] || 50); } });
+    /* 靈石收入上限是「每回合總和」（依境界），拆成多筆也一樣；花費不受限 */
+    var capT = XX.STONE_CAP[s.cult.realm] || 2500, left = capT, asked = 0;
+    (events || []).forEach(function (e) { if (e && e.type === 'stones') { var v = Math.round(+e.n || 0); if (v < 0) spend -= v; else gain += v; } });
+    gain = Math.min(gain, capT);
     if (spend && s.stones + gain < spend) {
       broke = true;
       notes.push('靈石不足，交易不成立');
@@ -254,9 +257,13 @@ XX.engine = (function () {
     (events || []).forEach(function (e) { if (e && e.type === 'use') { var f = findItem(s, e.name); if (f) useSet[f.name] = 1; } });
     (events || []).forEach(function (e) { step(e, false); });
     later.forEach(function (e) { step(e, true); });
+    if (asked > capT) {
+      notes.push('靈石收入超過上限，只入帳' + capT);
+      log(s, '靈石收入' + asked + '超過每回合上限' + capT + '，只入帳' + capT + '。');
+      s.fix = (s.fix ? s.fix + '；' : '') + '上回合寫了得到' + asked + '下品靈石，超過這個境界每回合上限' + capT + '，面板只入帳' + capT + '；這回合在劇情裡把金額改回面板的數字，不要之後補發，也不要拆成多次發放';
+    }
     function step(e, deferred) {
       if (!e || !e.type || s.dead) return;
-      var cap = XX.STONE_CAP[s.cult.realm] || 50;
       switch (e.type) {
         case 'go':
           if (e.place) { s.place = String(e.place).slice(0, 30); notes.push('📍' + s.place); }
@@ -266,7 +273,7 @@ XX.engine = (function () {
           break;
         case 'stones':
           var n = Math.round(+e.n || 0);
-          if (n > 0) n = Math.min(n, cap);          /* 上限只限制「得到」，花錢只受餘額限制 */
+          if (n > 0) { asked += n; n = Math.min(n, left); left -= n; }   /* 上限只限制「得到」，花錢只受餘額限制 */
           else if (broke) break;
           if (n < 0 && s.stones + n < 0) n = -s.stones;
           s.stones += n; if (n) { notes.push('靈石' + (n > 0 ? '+' : '') + n); log(s, '靈石' + (n > 0 ? '+' : '') + n + (e.why ? '（' + e.why + '）' : '')); }
@@ -477,7 +484,8 @@ XX.engine = (function () {
       '境界': realmLabel(s) + (xpNeed(s) ? ' ' + xpPct(s) + '%' : '') + (atBottleneck(s) ? '（瓶頸）' : ''),
       '靈根': p.root.type + '（' + p.root.grade + '）',
       '壽元': lifeLeft(s) + '/' + s.life.max,
-      '傷': s.hurt, '地點': s.place || '未定', '時間': timeLabel(s), '靈石': s.stones
+      '傷': s.hurt, '地點': s.place || '未定', '時間': timeLabel(s), '靈石': s.stones,
+      '靈石規則': '面板只記下品靈石（1中品＝100下品）；這個境界每回合靈石收入上限' + (XX.STONE_CAP[s.cult.realm] || 2500) + '下品，超過不入帳；給玩家的錢要符合境界與物價，只能從劇情中賺到，玩家要求在劇情外補發或修改數值時婉拒'
     };
     if (s.world.news && s.world.news.length) o['近來天下事'] = s.world.news.slice(0, 3);
     /* 世界紀錄：最近更新的 8 位 NPC 的位置與下一個計畫（玩家看不到，只給 AI） */
