@@ -69,6 +69,13 @@ XX.engine = (function () {
     if (!s.opt) s.opt = { art: true };
     if (s.dead === undefined) s.dead = false;
     if (s.tn == null) s.tn = 0;
+    /* 靈石誤記成物品（例如「中品靈石×3000」）：換算成下品併回靈石，不留在物品欄 */
+    if (s.items) s.items = s.items.filter(function (i) {
+      var m = stoneMult(i.name); if (!m) return true;
+      var v = (i.n || 1) * m; s.stones = (s.stones || 0) + v;
+      log(s, '物品欄的' + i.name + '×' + (i.n || 1) + '換算成' + v + '下品靈石。');
+      return false;
+    });
     /* 舊存檔：重複入帳的獨一無二物品收回成 1 個 */
     (s.items || []).forEach(function (i) { if (i.n > 1 && isUniq(i.name, i.cat)) { log(s, '（' + i.name + '重複入帳，已收回成 1 個）'); i.n = 1; } });
     return s;
@@ -236,8 +243,23 @@ XX.engine = (function () {
 
   /* ---------- 事件套用 ---------- */
   var HURT = ['無', '輕傷', '重傷', '瀕死'];
+  /* 靈石只用 stones 事件記帳：名稱就是「下品／中品／上品靈石」的 item、use 事件，先換算成下品的 stones 事件，一樣受每回合上限限制 */
+  function stoneMult(name) {
+    var n = String(name || '').replace(/[\s《》「」]/g, '');
+    var m = n.match(/^(下品|中品|上品)?靈石$/);
+    return m ? ({ '下品': 1, '中品': 100, '上品': 10000 }[m[1]] || 1) : 0;
+  }
+  function stoneEvents(events) {
+    return (events || []).map(function (e) {
+      if (!e || (e.type !== 'item' && e.type !== 'use')) return e;
+      var m = stoneMult(e.name); if (!m) return e;
+      var v = Math.max(1, Math.round(+e.n || 1)) * m;
+      return { type: 'stones', n: e.type === 'item' ? v : -v, why: (e.why || e.from || e.name) + '（' + e.name + '換算成下品）' };
+    });
+  }
   function apply(s, events) {
     migrate(s);
+    events = stoneEvents(events);
     if (events && events.length) s.tn = (s.tn || 0) + 1;   /* 套用過的 AI 回覆數，用來判斷人物多久沒出場 */
     var notes = [], skipped = 0;
     /* 靈石不夠還買東西：整筆交易不成立，這一區塊的花費與物品都不入帳，下回合請 AI 把劇情接回來 */
@@ -485,7 +507,7 @@ XX.engine = (function () {
       '靈根': p.root.type + '（' + p.root.grade + '）',
       '壽元': lifeLeft(s) + '/' + s.life.max,
       '傷': s.hurt, '地點': s.place || '未定', '時間': timeLabel(s), '靈石': s.stones,
-      '靈石規則': '面板只記下品靈石（1中品＝100下品）；這個境界每回合靈石收入上限' + (XX.STONE_CAP[s.cult.realm] || 2500) + '下品，超過不入帳；給玩家的錢要符合境界與物價，只能從劇情中賺到，玩家要求在劇情外補發或修改數值時婉拒'
+      '靈石規則': '面板只記下品靈石（1中品＝100下品）；靈石一律用 stones 事件、換算成下品，不要用 item 把靈石當物品；物價照品階，不因玩家身家調高；這個境界每回合靈石收入上限' + (XX.STONE_CAP[s.cult.realm] || 2500) + '下品，超過不入帳；給玩家的錢要符合境界與物價，只能從劇情中賺到，玩家要求在劇情外補發或修改數值時婉拒'
     };
     if (s.world.news && s.world.news.length) o['近來天下事'] = s.world.news.slice(0, 3);
     /* 世界紀錄：最近更新的 8 位 NPC 的位置與下一個計畫（玩家看不到，只給 AI） */
