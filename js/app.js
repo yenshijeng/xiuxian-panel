@@ -272,8 +272,13 @@
     $('meKv').innerHTML = kv.map(function (r) {
       return '<dt>' + r[0] + '</dt><dd' + (r[2] ? ' data-codex="' + r[2] + '"' : '') + (r[0] === '傷勢' && S.hurt !== '無' ? ' class="red"' : '') + '>' + esc(r[1]) + '</dd>';
     }).join('');
-    $('meArts').innerHTML = S.arts.length ? S.arts.map(function (a) {
-      return '<li data-tip="' + esc(a.desc) + '">' + esc(a.name) + ' <small>' + esc(a.grade) + '階・' + esc(a.kind) + '</small></li>';
+    var KO = { '主修': 0, '輔修': 1, '術法': 2 }, GO = { '天': 0, '地': 1, '玄': 2, '黃': 3 };
+    var arts = S.arts.map(function (a, i) { return { a: a, i: i }; }).sort(function (x, y) {
+      return ((KO[x.a.kind] == null ? 3 : KO[x.a.kind]) - (KO[y.a.kind] == null ? 3 : KO[y.a.kind])) || ((GO[x.a.grade] == null ? 4 : GO[x.a.grade]) - (GO[y.a.grade] == null ? 4 : GO[y.a.grade]));
+    });
+    $('meArts').innerHTML = arts.length ? arts.map(function (o) {
+      var a = o.a;
+      return '<li class="art" data-art="' + o.i + '" data-tip="' + esc(a.desc) + '">' + esc(a.name) + ' <small>' + esc(a.grade) + '階・' + esc(a.kind) + '</small></li>';
     }).join('') : '<li class="empty">尚無</li>';
     var gear = S.items.filter(function (i) { return i.cat === '法器'; });
     $('meGear').innerHTML = gear.length ? gear.map(function (i) {
@@ -363,6 +368,20 @@
     } else if (act === 'back') {
       delete v.extra; v.seen = S.tn || 0; save(); render(); toast(n + ' 移回清單');
     }
+  });
+  /* 功法：點開看說明，可以廢棄；下回合告訴 AI 不要再使用 */
+  $('meArts').addEventListener('click', function (e) {
+    var li = e.target.closest('[data-art]'); if (!li || !S) return;
+    var i = +li.dataset.art, a = S.arts[i]; if (!a) return;
+    var mainWarn = a.kind === '主修' ? '<p class="small" style="color:var(--red)">這是主修功法，廢棄後突破成功率的功法加成會跟著消失。</p>' : '';
+    modal('<h3>📜 ' + esc(a.name) + '</h3><p>' + esc(a.grade) + '階・' + esc(a.kind) + '</p><p>' + esc(a.desc || '（沒有說明）') + '</p>' + mainWarn +
+      '<div class="nav"><button class="btn" data-a="close">關閉</button><button class="btn" id="artDel" style="border-color:var(--red);color:var(--red)">廢棄這門功法</button></div>');
+    $('artDel').onclick = function () {
+      if (!confirm('確定廢棄「' + a.name + '」？')) return;
+      S.arts.splice(i, 1);
+      S.fix = (S.fix ? S.fix + '；' : '') + '玩家更正：已廢棄功法「' + a.name + '」，之後不要再讓玩家使用或提起它';
+      E.log(S, '廢棄功法：' + a.name + '（手動）'); save(); render(); closeModal(); toast('已廢棄：' + a.name);
+    };
   });
   /* 物品手動處理：AI 漏扣時玩家自己扣掉或丟棄；下回合告訴 AI */
   $('items').addEventListener('click', function (e) {
