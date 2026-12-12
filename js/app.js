@@ -2,7 +2,7 @@
 (function () {
   var E = XX.engine, ST = XX.store;
   var DEMO = window.parent === window || /[?&]demo=1/.test(location.search);
-  var TAIL = '\n（以上是面板狀態，以此為準；時空列照抄時間與地點。這回合只要有花用或得到靈石物品、換地點、新人物登場、時間經過，就要在正文後輸出 xxs 區塊；同一回合有幾件事就依序列幾個事件，不要只記一件；有人物死亡，npc 事件一定要加 gone。）';
+  var TAIL = '\n（以上是面板狀態，以此為準；時空列照抄時間與地點。這回合只要有花用或得到靈石物品、換地點、新人物登場、時間經過，就要在正文後輸出 xxs 區塊；同一回合有幾件事就依序列幾個事件，不要只記一件；有人物死亡，npc 事件一定要加 gone；已登記的人物有了新名字，npc 事件用新名字並加 was 寫舊名。）';
   var S = null, conv = '', userCnt = 0, busy = false, hist = [], itemTab = '丹藥', turn = 0, recent = {};
   var $ = function (id) { return document.getElementById(id); };
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -311,9 +311,11 @@
         '<span class="nm"><b>' + esc(n) + '</b><small>' + esc([v.who, v.realm].filter(Boolean).join('・')) + '</small></span>' +
         '<span class="fv" style="color:' + c + '">' + (v.gone ? '✝' : esc(v.rel || '陌生') + ' ' + (v.favor | 0)) + '</span></summary>' +
         '<div class="bd">' + (npcPic(n, v) ? '<img class="npc-pic" src="' + esc(npcPic(n, v)) + '" data-zoom="' + esc(npcPic(n, v)) + '" alt="">' : '') +
+        (v.aka && v.aka.length ? '<small>曾用名：' + esc(v.aka.join('、')) + '</small><br>' : '') +
         esc(v.desc || '') + (v.gone ? '<br>✝ ' + esc(v.gone) : '') +
         '<div class="npc-acts">' + (v.gone ? '<button data-nact="alive" data-n="' + esc(n) + '">其實還活著</button>' :
-          '<button data-nact="dead" data-n="' + esc(n) + '">標記已故</button>' + (E.isExtra(S, n) ? '<button data-nact="back" data-n="' + esc(n) + '">移回清單</button>' : '<button data-nact="extra" data-n="' + esc(n) + '">移到路人</button>')) + '</div></div></details>';
+          '<button data-nact="dead" data-n="' + esc(n) + '">標記已故</button>' + (E.isExtra(S, n) ? '<button data-nact="back" data-n="' + esc(n) + '">移回清單</button>' : '<button data-nact="extra" data-n="' + esc(n) + '">移到路人</button>')) +
+          '<button data-nact="ren" data-n="' + esc(n) + '">改名／合併</button></div></div></details>';
     }
     $('npcCount').textContent = all.length ? '（' + live.length + (extra.length ? '・路人' + extra.length : '') + (dead.length ? '・已故' + dead.length : '') + '）' : '';
     var openDead = $('npcDead') && $('npcDead').open, openExtra = $('npcExtra') && $('npcExtra').open;
@@ -393,6 +395,22 @@
       v.extra = 1; save(); render(); toast(n + ' 已移到路人');
     } else if (act === 'back') {
       delete v.extra; v.seen = S.tn || 0; save(); render(); toast(n + ' 移回清單');
+    } else if (act === 'ren') {
+      /* 改名／合併：劇情裡取了名字、或 AI 用新名字另建了一筆時用 */
+      var others = Object.keys(S.npcs).filter(function (x) { return x !== n; });
+      modal('<h3>改名／合併：' + esc(n) + '</h3><p class="small">劇情裡這個人有了新名字時用。新名字如果已經在人物欄（AI 另外建了一筆），兩筆會合併成一筆：好感取比較高的，關係、外貌、描述以新名字那筆為準，缺的用舊的補。</p>' +
+        '<div class="fld"><label>新名字</label><input id="rnTo" maxlength="12" list="rnList" placeholder="例如：青篁"><datalist id="rnList">' + others.map(function (x) { return '<option value="' + esc(x) + '">'; }).join('') + '</datalist></div>' +
+        '<p class="small" id="rnHint"></p><div class="nav"><button class="btn" data-a="close">取消</button><button class="btn pri" id="rnGo">確定</button></div>');
+      var hint = function () { var t = ($('rnTo').value || '').replace(/[\s【】「」]/g, ''); $('rnHint').textContent = t && t !== n && S.npcs[t] ? '「' + t + '」已經在人物欄，會把兩筆合併。' : ''; };
+      $('rnTo').oninput = hint; $('rnTo').focus();
+      $('rnGo').onclick = function () {
+        var to = ($('rnTo').value || '').replace(/[\s【】「」]/g, '').slice(0, 12);
+        if (!to || to === n) { toast('請輸入新名字'); return; }
+        if (to === S.player.name) { toast('不能用主角的名字'); return; }
+        var how = E.renameNpc(S, n, to); if (!how) return;
+        fix('玩家更正：「' + n + '」現在叫「' + to + '」' + (how === 'merge' ? '，兩者是同一人' : '') + '，之後一律用「' + to + '」稱呼並送事件');
+        save(); render(); closeModal(); toast(how === 'merge' ? '已把「' + n + '」併入 ' + to : n + ' 改名為 ' + to);
+      };
     }
   });
   /* 功法：點開看說明，可以廢棄；下回合告訴 AI 不要再使用 */

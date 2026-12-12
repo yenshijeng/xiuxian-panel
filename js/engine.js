@@ -228,9 +228,42 @@ XX.engine = (function () {
   }
   function npc(s, name) {
     name = String(name || '').trim(); if (!name || name === s.player.name) return null;
+    if (!s.npcs[name]) name = akaOf(s, name) || name;   /* 用舊名提到改過名的人物：對到新名字 */
     if (!s.npcs[name]) { s.npcs[name] = { who: '', realm: '', where: '', favor: 0, rel: '陌生', avatar: '', desc: '', met: stamp(s) }; log(s, '結識' + name + '。'); }
     var p = s.npcs[name]; p.seen = s.tn || 0; delete p.extra;   /* 有事件就算出場，從路人區回到清單 */
     return p;
+  }
+  /* 曾用名：改名後舊名記在 aka，之後事件用舊名也對得到 */
+  function akaOf(s, name) {
+    var ks = Object.keys(s.npcs || {});
+    for (var i = 0; i < ks.length; i++) if ((s.npcs[ks[i]].aka || []).indexOf(name) >= 0) return ks[i];
+    return '';
+  }
+  function blank(v) { return v === undefined || v === null || v === '' || v === '待補'; }
+  /* 人物改名／合併：舊名那筆移到新名；新名已經有一筆就合併成一筆（好感取高，新那筆的欄位優先、缺的用舊那筆補，關係是陌生就沿用舊的）。
+     回傳 'rename'、'merge' 或 ''（沒有改） */
+  function renameNpc(s, from, to) {
+    from = String(from || '').trim(); to = String(to || '').replace(/[\s【】「」]/g, '').slice(0, 12);
+    if (!from || !to || from === to || to === s.player.name) return '';
+    var a = s.npcs[from]; if (!a) return '';
+    var b = s.npcs[to], how = b ? 'merge' : 'rename';
+    if (!b) s.npcs[to] = a;
+    else {
+      Object.keys(a).forEach(function (k) { if (k !== 'aka' && blank(b[k]) && !blank(a[k])) b[k] = a[k]; });
+      b.favor = Math.max(a.favor | 0, b.favor | 0);
+      if ((!b.rel || b.rel === '陌生') && a.rel) b.rel = a.rel;
+      if (a.met) b.met = a.met;   /* 結識時間用早的那筆 */
+      b.upd = Math.max(a.upd || 0, b.upd || 0); b.seen = Math.max(a.seen || 0, b.seen || 0);
+      if (b.gone && !a.gone) delete b.gone;
+    }
+    var p = s.npcs[to], aka = (p.aka || []).concat(b ? (a.aka || []) : [], [from]);
+    p.aka = aka.filter(function (x, i) { return x && x !== to && aka.indexOf(x) === i; }).slice(-6);
+    delete s.npcs[from];
+    (s.items || []).forEach(function (it) { if (it.from === from) it.from = to; });
+    var uq = s.world && s.world.uniq;
+    if (uq) Object.keys(uq).forEach(function (k) { if (uq[k].to === from) uq[k].to = to; });
+    log(s, how === 'merge' ? '「' + from + '」就是' + to + '，兩筆人物資料已合併。' : from + '改稱' + to + '。');
+    return how;
   }
   /* 路人：陌生、好感 0、10 回合沒有任何事件，或玩家手動移過去；不顯示在主清單，也不送進人物動向 */
   var EXTRA_TURNS = 10;
@@ -342,6 +375,9 @@ XX.engine = (function () {
           if (e.name && !s.arts.some(function (a) { return a.name === e.name; })) s.pending.push({ kind: 'art', e: e });
           break;
         case 'npc':
+          if (e.was && e.name && String(e.was).trim() !== String(e.name).trim()) {
+            var rw = renameNpc(s, e.was, e.name); if (rw) notes.push(String(e.was).trim() + '→' + String(e.name).trim());
+          }
           var p = npc(s, e.name); if (!p) break;
           ['who', 'realm', 'where', 'desc'].forEach(function (k) { if (e[k]) p[k] = String(e[k]).slice(0, 60); });
           if (e.plan) p.plan = String(e.plan).slice(0, 80);
@@ -540,7 +576,7 @@ XX.engine = (function () {
     var out = [];
     Object.keys(s.npcs).forEach(function (n) {
       var v = s.npcs[n];
-      out.push({ a: [n], c: '相關人物', k: 'npc:' + n, l: n + '：' + [v.who, v.realm, v.rel, '好感' + v.favor, v.desc].filter(Boolean).join('，') });
+      out.push({ a: [n].concat(v.aka || []), c: '相關人物', k: 'npc:' + n, l: n + (v.aka && v.aka.length ? '（曾用名' + v.aka.join('、') + '）' : '') + '：' + [v.who, v.realm, v.rel, '好感' + v.favor, v.desc].filter(Boolean).join('，') });
     });
     s.items.forEach(function (it) {
       out.push({ a: [it.name], c: '相關物品', k: 'item:' + it.name, l: it.name + '×' + it.n + '（' + it.cat + '）' + (it.desc ? '：' + it.desc : '') });
@@ -559,6 +595,6 @@ XX.engine = (function () {
     atBottleneck: atBottleneck, yearRate: yearRate, timeLabel: timeLabel, nextEvent: nextEvent, rollRoot: rollRoot,
     create: create, migrate: migrate, apply: apply, resolvePending: resolvePending,
     canCultivate: canCultivate, train: train, maxSeclude: maxSeclude, seclude: seclude,
-    breakRate: breakRate, breakParts: breakParts, pillBonus: pillBonus, breakthrough: breakthrough, compact: compact, pool: pool, log: log, findItem: findItem, uniqMove: uniqMove, isExtra: isExtra
+    breakRate: breakRate, breakParts: breakParts, pillBonus: pillBonus, breakthrough: breakthrough, compact: compact, pool: pool, log: log, findItem: findItem, uniqMove: uniqMove, isExtra: isExtra, renameNpc: renameNpc
   };
 })();
