@@ -1,5 +1,5 @@
 (function(){
-/* 滄瀾界修仙面板 載入器 v0.6：v0.6 回溯／重說／改寫偵測（共用模組 LTRewind 的宿主端）：事件帶 pu、每秒回報訊息指紋清單 tl。v0.5：v0.5 載入 lt-model.js，面板頂欄可直接換 AI 模型（代點平台的選模型頁，選模型頁期間暫停掃描對話）。v0.3：改放 GitHub Pages，由版面規則的小片段載入；v0.3 存檔備份、對話 ID 黏著、載入失敗說明、站內換卡重載。v0.2：從異世界迷宮載入器 v1.3 分支；v0.2 同一對話重新開始時只看最後一則開場白之後 */
+/* 滄瀾界修仙面板 載入器 v0.7：v0.7 雲端存檔：通報對話時帶卡片 roleId 與同步碼（頁面另存 xx.cloud.code，沒有就沿用萬界的 sim.cloud.code）。v0.6：v0.6 回溯／重說／改寫偵測（共用模組 LTRewind 的宿主端）：事件帶 pu、每秒回報訊息指紋清單 tl。v0.5：v0.5 載入 lt-model.js，面板頂欄可直接換 AI 模型（代點平台的選模型頁，選模型頁期間暫停掃描對話）。v0.3：改放 GitHub Pages，由版面規則的小片段載入；v0.3 存檔備份、對話 ID 黏著、載入失敗說明、站內換卡重載。v0.2：從異世界迷宮載入器 v1.3 分支；v0.2 同一對話重新開始時只看最後一則開場白之後 */
 if(window.XXS)return;
 var URL_='https://yenshijeng.github.io/xiuxian-panel/',SEEN='xx.embed.seen.v1',UIK='xx.embed.ui.v1',OPN='[['+'XXS]]',CLS='[['+'/XXS]]',TAILK='（以上是'+'面板狀態';
 function lg(k){try{return localStorage.getItem(k)}catch(e){return null}}
@@ -107,12 +107,13 @@ function stickId(id,w,u){var fp=convFp(w);if(!stick||!id){if(id)stick={id:id,fp:
 if(id===stick.id){stick.fp=fp;stick.u=u;return id}
 if(u>0&&fp===stick.fp&&u>=stick.u){stick.u=u;return stick.id}
 stick={id:id,fp:fp,u:u};return id}
-var cvLast=null,cvPrev='',cvN=0;function convWatch(force){if(!ready||mpage())return;var ai=msgs('.message-item.is-ai,[data-lt="message"][data-lt-role="ai"]').length;if(!ai)return;var w=welc(),u=(w.i>0?w.all.slice(w.i):w.all).filter(isUser).length,id=stickId(convId(),w,u),k=id+'|'+(u>0?1:0)+'|'+w.run;if(k!==cvPrev){cvPrev=k;cvN=0}cvN++;if(cvN<2)return;if(!force&&k===cvLast)return;cvLast=k;cvId=id;send({t:'conv',id:id,u:u,run:w.run,bak:bakGet(id)})}
+var cvLast=null,cvPrev='',cvN=0;function convWatch(force){if(!ready||mpage())return;var ai=msgs('.message-item.is-ai,[data-lt="message"][data-lt-role="ai"]').length;if(!ai)return;var w=welc(),u=(w.i>0?w.all.slice(w.i):w.all).filter(isUser).length,id=stickId(convId(),w,u),k=id+'|'+(u>0?1:0)+'|'+w.run;if(k!==cvPrev){cvPrev=k;cvN=0}cvN++;if(cvN<2)return;if(!force&&k===cvLast)return;cvLast=k;cvId=id;send({t:'conv',id:id,u:u,run:w.run,bak:bakGet(id),role:ROLE||'',cloud:lg('xx.cloud.code')||lg('sim.cloud.code')||''})}
 function onMsg(e){var d=e.data;if(!d||d.lt!==1||!frame||e.source!==frame.contentWindow)return;
 if(typeof d.t==='string'&&d.t.indexOf('model:')===0){if(window.LTModel)LTModel.handle(d);else send({t:d.t==='model:pick'?'model:res':d.t,ok:false,err:'模型切換模組還沒載入，請稍後再試'});return}
 if(d.t==='hello'){ready=true;failHide();cvLast=null;histSig='';tlSent='';setTimeout(function(){if(window.LTModel)LTModel.handle({t:'model:cur?'})},800);setTimeout(histScan,300);setTimeout(function(){convWatch(true)},1200)}
 else if(d.t==='min')setOpen(false);
 else if(d.t==='bak')bakPut(d.conv,d.code);
+else if(d.t==='cloud'){if(d.code)ls('xx.cloud.code',d.code);else try{localStorage.removeItem('xx.cloud.code')}catch(e){}}
 else if(d.t==='fill')send({t:'fillres',s:fill(d.text,d.send,d.keep,d.safe)});
 else if(d.t==='arm'){armed=d.off?null:{obj:d.obj,tail:d.tail,pool:Array.isArray(d.pool)?d.pool:[],lk:Array.isArray(d.lk)?d.lk:[],mx:d.mx|0||6}}
 else if(d.t==='ingested'){delete wait[d.id];if(d.status==='later')return;mark(d.id)}}

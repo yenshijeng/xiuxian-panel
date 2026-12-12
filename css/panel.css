@@ -179,3 +179,15 @@ h4 small{color:var(--dim);font-weight:400}
 
 .npc-add{float:right;font-size:12px;padding:1px 8px;border:1px solid rgba(255,255,255,.18);background:transparent;color:var(--dim);border-radius:4px;cursor:pointer}
 .npc-add:hover{color:var(--gold);border-color:var(--gold)}
+/* 雲端存檔（和萬界相同） */
+.cloud{border-top:1px solid var(--line);border-bottom:1px solid var(--line);margin:10px 0;padding:6px 0}
+.cloud h4{margin:4px 0 6px;color:var(--gold);font-size:15px}
+.cloud input{background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:4px 6px}
+.cloudList{width:100%;border-collapse:collapse;font-size:14px}
+.cloudList td{border-top:1px solid var(--line);padding:5px 4px;vertical-align:middle}
+#tCloud.warn{border-color:var(--gold);color:var(--gold)}
+.cfTbl{width:100%;border-collapse:collapse;font-size:14px;margin:6px 0}
+.cfTbl th,.cfTbl td{border-top:1px solid var(--line);padding:5px 6px;text-align:left;vertical-align:top}
+.cfTbl tr:first-child th{border-top:0;color:var(--gold)}
+.cfTbl th:first-child{color:var(--dim);font-weight:normal;white-space:nowrap;width:6.5em}
+.cfTag{display:inline-block;font-size:11px;padding:0 6px;margin-left:4px;border-radius:9px;background:var(--gold);color:#12161a;vertical-align:middle}
