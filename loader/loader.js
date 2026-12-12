@@ -1,5 +1,5 @@
 (function(){
-/* 滄瀾界修仙面板 載入器 v0.7：v0.7 雲端存檔：通報對話時帶卡片 roleId 與同步碼（頁面另存 xx.cloud.code，沒有就沿用萬界的 sim.cloud.code）。v0.6：v0.6 回溯／重說／改寫偵測（共用模組 LTRewind 的宿主端）：事件帶 pu、每秒回報訊息指紋清單 tl。v0.5：v0.5 載入 lt-model.js，面板頂欄可直接換 AI 模型（代點平台的選模型頁，選模型頁期間暫停掃描對話）。v0.3：改放 GitHub Pages，由版面規則的小片段載入；v0.3 存檔備份、對話 ID 黏著、載入失敗說明、站內換卡重載。v0.2：從異世界迷宮載入器 v1.3 分支；v0.2 同一對話重新開始時只看最後一則開場白之後 */
+/* 滄瀾界修仙面板 載入器 v0.8：v0.8 往上捲動看舊劇情時不再重套舊回覆的事件：只收最後兩個回合（最後一則玩家訊息之後、以及它前一則）的 AI 回覆，畫面不在對話底部時不收事件、不做回溯偵測。v0.7：v0.7 雲端存檔：通報對話時帶卡片 roleId 與同步碼（頁面另存 xx.cloud.code，沒有就沿用萬界的 sim.cloud.code）。v0.6：v0.6 回溯／重說／改寫偵測（共用模組 LTRewind 的宿主端）：事件帶 pu、每秒回報訊息指紋清單 tl。v0.5：v0.5 載入 lt-model.js，面板頂欄可直接換 AI 模型（代點平台的選模型頁，選模型頁期間暫停掃描對話）。v0.3：改放 GitHub Pages，由版面規則的小片段載入；v0.3 存檔備份、對話 ID 黏著、載入失敗說明、站內換卡重載。v0.2：從異世界迷宮載入器 v1.3 分支；v0.2 同一對話重新開始時只看最後一則開場白之後 */
 if(window.XXS)return;
 var URL_='https://yenshijeng.github.io/xiuxian-panel/',SEEN='xx.embed.seen.v1',UIK='xx.embed.ui.v1',OPN='[['+'XXS]]',CLS='[['+'/XXS]]',TAILK='（以上是'+'面板狀態';
 function lg(k){try{return localStorage.getItem(k)}catch(e){return null}}
@@ -51,13 +51,18 @@ function evKey(c,mm){var t=c.textContent||'',hd=mm?(mm.textContent||'').replace(
 function nrm(t){return String(t||'').replace(/\s+/g,'').slice(0,200)}
 function uFp(m){return 'u'+djb(nrm(userText(m)))}
 function puOf(mm,all){var i=all.indexOf(mm);if(i<0)return '';var j=i-1;while(j>=0&&!isUser(all[j]))j--;if(j<0)return '';var p=j-1;while(p>=0&&isUser(all[p]))p--;var ph=p>=0?(all[p].textContent||'').replace(/\s+/g,'').slice(0,160):'';return String(djb(nrm(userText(all[j]))+'|'+ph))}
-function scan(){if(!ready||mpage())return;
+/* 畫面是否停在對話底部附近（往上捲看舊劇情時，平台會補載舊訊息、也可能卸掉底部訊息，這時不收事件、不判斷回溯） */
+function atEnd(){var a=allMsgs(),m=a[a.length-1];if(!m)return true;var e=m.parentElement,d;while(e&&e!==document.body&&e!==document.documentElement){var o=getComputedStyle(e).overflowY;if((o==='auto'||o==='scroll')&&e.scrollHeight>e.clientHeight+20)return e.scrollHeight-e.scrollTop-e.clientHeight<Math.max(1200,e.clientHeight*2);e=e.parentElement}
+d=document.scrollingElement||document.documentElement;if(d&&d.scrollHeight>d.clientHeight+20)return d.scrollHeight-d.scrollTop-d.clientHeight<Math.max(1200,d.clientHeight*2);return true}
+/* 可以收事件的 AI 回覆：倒數第二則玩家訊息之後的（最新一回合，加上前一回合以免玩家很快送出下一句而漏收） */
+function evFrom(all){var n=0;for(var j=all.length-1;j>=0;j--){if(isUser(all[j])&&++n===2)return j}return -1}
+function scan(){if(!ready||mpage()||!atEnd())return;
 var nodes=[].slice.call(document.querySelectorAll('pre code,.xx-ev')).filter(function(c){return !root.contains(c)});
-var w=welc(),W=w.el;
+var w=welc(),W=w.el,F=evFrom(w.all);
 nodes.forEach(function(c){var t=c.textContent||'';if(t.indexOf(OPN)>=0)return;if(!RX.test(t)&&!((' '+(c.className||'')+' ').indexOf(' language-xxs ')>=0&&/"type"\s*:/.test(t)))return;
-var mm=c.closest('.message-item,[data-lt="message"]');if(mm&&isUser(mm))return;if(mm&&before(mm,W))return;
+var mm=c.closest('.message-item,[data-lt="message"]');if(mm&&isUser(mm))return;if(mm&&before(mm,W))return;if(mm&&w.all.indexOf(mm)<=F)return;
 var k=evKey(c,mm);if(seen[k]||wait[k])return;wait[k]=1;send({t:'events',id:k,text:t,pu:mm?puOf(mm,w.all):''})})}
-var tlSig='',tlN=0,tlSent='',cvId='';function tlScan(){if(!ready||mpage()||waiting)return;var w=welc(),all=(w.i>0?w.all.slice(w.i):w.all).slice(-60),list=[];
+var tlSig='',tlN=0,tlSent='',cvId='';function tlScan(){if(!ready||mpage()||waiting||!atEnd())return;var w=welc(),all=(w.i>0?w.all.slice(w.i):w.all).slice(-60),list=[];
 all.forEach(function(m){if(isUser(m)){var t=userText(m);if(t)list.push(uFp(m))}else{var c=evNode(m);if(c)list.push(evKey(c,m))}});
 if(!list.length)return;var sig=cvId+'|'+list.join(',');if(sig!==tlSig){tlSig=sig;tlN=0;return}if(++tlN<3||sig===tlSent)return;tlSent=sig;send({t:'tl',conv:cvId,list:list})}
 function loreAdd(A,t){var keys=(A.lk||[]).slice(),pool=A.pool||[];if(!pool.length)return{obj:A.obj,keys:keys};var x=String(t||'').replace(/[​\s]/g,''),hit=pool.filter(function(e){return (e.a||[]).some(function(k){return k&&k.length>=2&&x.indexOf(k)>=0})}).slice(0,A.mx||6);if(!hit.length)return{obj:A.obj,keys:keys};

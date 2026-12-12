@@ -137,8 +137,11 @@
       var m = txt.match(/\{[\s\S]*\}/); if (m) { try { j = JSON.parse(m[0]); } catch (e2) {} }
     }
     if (!j || !Array.isArray(j.events)) { post({ t: 'ingested', id: d.id, status: 'ok', msg: '事件格式無法解析，已略過' }); return; }
+    /* 已經套用過的回覆不重套（換裝置、雲端載入、重新整理後載入器沒記到時） */
+    if ((S.evd || []).indexOf(d.id) >= 0) { post({ t: 'ingested', id: d.id, status: 'ok' }); return; }
     RW.beforeEvents({ id: d.id, pu: d.pu });
     var r = E.apply(S, j.events);
+    S.evd = (S.evd || []).concat(d.id).slice(-40);
     save(); render();
     post({ t: 'ingested', id: d.id, status: 'ok', msg: r.msg });
     if (r.msg) toast(r.msg);
