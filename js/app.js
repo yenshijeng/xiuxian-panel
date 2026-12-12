@@ -345,6 +345,24 @@
     $('qDone').onclick = function () { end('完成'); };
     $('qGiveUp').onclick = function () { end('放棄'); };
   });
+  /* 補登人物：AI 沒送 npc 事件時，玩家輸入名字，面板先建一筆，並請 AI 下回合補齊資料（放在上回合更正，跟下一則訊息一起送） */
+  $('npcAdd').onclick = function () {
+    if (!S) return;
+    modal('<h3>＋補登人物</h3><p class="small">劇情裡已經出場、但人物欄沒有的人。面板會先建檔，下回合請 AI 補上身分、境界、外貌與行程。</p>' +
+      '<div class="fld"><label>名字（照劇情裡的寫法）</label><input id="naName" maxlength="12" placeholder="例如：林書瑤"></div>' +
+      '<div class="nav"><button class="btn" data-a="close">取消</button><button class="btn pri" id="naGo">補登</button></div>');
+    $('naName').focus();
+    $('naGo').onclick = function () {
+      var n = ($('naName').value || '').replace(/[\s【】「」]/g, '').slice(0, 12);
+      if (!n) { toast('請輸入名字'); return; }
+      var had = !!S.npcs[n];
+      if (!had) S.npcs[n] = { who: '待補', realm: '', where: S.place || '', favor: 0, rel: '陌生', avatar: '', desc: '', met: E.timeLabel(S), seen: S.tn || 0 };
+      else { delete S.npcs[n].gone; delete S.npcs[n].extra; S.npcs[n].seen = S.tn || 0; }
+      S.fix = (S.fix ? S.fix + '；' : '') + '玩家補登人物：「' + n + '」已經在劇情中出場，但面板沒有完整資料；這回合請在 xxs 區塊送一筆 npc 事件補齊（name、who、realm、where、plan、desc、sex、race、look），之後這個人物有變化也要照常回報';
+      E.log(S, '補登人物：' + n + '（手動）'); save(); render(); closeModal();
+      toast(had ? n + ' 已在清單上，下回合請 AI 補資料' : '已補登 ' + n + '，下回合 AI 會補上資料');
+    };
+  };
   /* 人物手動處理：AI 漏送死亡事件時玩家自己標記已故；一次性的路人收進路人區。死活的更正下回合告訴 AI */
   $('npcs').addEventListener('click', function (e) {
     var b = e.target.closest('[data-nact]'); if (!b || !S) return;

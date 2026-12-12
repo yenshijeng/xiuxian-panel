@@ -176,3 +176,6 @@ h4 small{color:var(--dim);font-weight:400}
 .npc-acts button{font-size:12px;padding:2px 8px;border:1px solid rgba(255,255,255,.18);background:transparent;color:var(--dim);border-radius:4px;cursor:pointer}
 .npc-acts button:hover{color:var(--gold);border-color:var(--gold)}
 #meArts li.art{cursor:pointer}
+
+.npc-add{float:right;font-size:12px;padding:1px 8px;border:1px solid rgba(255,255,255,.18);background:transparent;color:var(--dim);border-radius:4px;cursor:pointer}
+.npc-add:hover{color:var(--gold);border-color:var(--gold)}
