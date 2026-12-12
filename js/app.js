@@ -487,6 +487,7 @@
   function impFix(s) {
     var c = s.player && s.player.img;
     if (c && c.pd) { c.data = c.pd; delete c.pd; c.st = 'ok'; }
+    if (XX.img) XX.img.retryFailed(s);
     return s;
   }
   function btnSend() { try { return localStorage.getItem('xx-btnsend') !== '0'; } catch (e) { return true; } }
