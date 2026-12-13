@@ -32,8 +32,32 @@ XX.engine = (function () {
     var g = XX.ROOT_GRADES.filter(function (x) { return x.g === s.player.root.grade; })[0];
     return g ? g.mul : 1;
   }
-  /* 每年修為＝基礎 × 靈根倍率 × 境界倍率 × 環境 */
-  function yearRate(s) { return XX.XP_PER_YEAR * rootMul(s) * (XX.REALM_RATE[s.cult.realm] || 1) * (s.env || 1); }
+  /* 體質加成：依體質名稱的關鍵字歸類，加成由面板決定（AI 編的體質也適用）。
+     cult 修煉倍率、brk 突破加成、pill 每顆丹藥額外加成、heal 傷勢恢復倍數、hurtP 突破失敗受傷機率 */
+  function mainArt(s) { return (s.arts || []).filter(function (a) { return a.kind === '主修'; }).map(function (a) { return a.name; }).join('、'); }
+  function bodyFx(s) {
+    var b = String((s.player && s.player.body) || '無'), r = (s.player && s.player.root && s.player.root.type) || '';
+    var fx = { kind: '', cult: 1, brk: 0, pill: 0, heal: 1, hurtP: 0.5, txt: '' };
+    if (!b || b === '無') return fx;
+    if (/劍/.test(b)) {
+      fx.kind = '劍道';
+      if (/劍/.test(mainArt(s))) { fx.cult = 1.3; fx.brk = 5; fx.txt = '主修劍道功法：修煉×1.3、突破+5'; }
+      else fx.txt = '主修功法帶「劍」字時：修煉×1.3、突破+5';
+    } else if (/丹|藥/.test(b)) { fx.kind = '丹藥'; fx.pill = 5; fx.txt = '突破時每顆丹藥加成+5'; }
+    else if (/聖體|仙體|道體|九陽|先天|混沌|太初|天生/.test(b)) { fx.kind = '修煉'; fx.cult = 1.3; fx.txt = '修煉×1.3'; }
+    else if (/心/.test(b)) { fx.kind = '心境'; fx.brk = 8; fx.hurtP = 0.3; fx.txt = '突破+8、失敗受傷機率降為30%'; }
+    else if (/瞳|眼/.test(b)) { fx.kind = '靈瞳'; fx.brk = 5; fx.txt = '突破+5'; }
+    else if (/骨|金剛|體魄|不滅|肉身|霸體/.test(b)) { fx.kind = '肉身'; fx.heal = 2; fx.hurtP = 0.25; fx.txt = '修煉、閉關時傷勢恢復加倍，突破失敗受傷機率降為25%'; }
+    else if (/陰|陽|寒|火|冰|雷|炎|冥/.test(b)) {
+      fx.kind = '陰陽';
+      var yin = /陰|寒|冰|冥/.test(b), match = yin ? /[水冰]/.test(r) : /[火雷]/.test(r);
+      fx.cult = match ? 1.4 : 1.2;
+      fx.txt = '修煉×' + fx.cult + (match ? '（與靈根相合）' : '；' + (yin ? '水、冰' : '火、雷') + '靈根時×1.4');
+    } else { fx.kind = '其他'; fx.cult = 1.1; fx.txt = '修煉×1.1'; }
+    return fx;
+  }
+  /* 每年修為＝基礎 × 靈根倍率 × 境界倍率 × 環境 × 體質 */
+  function yearRate(s) { return XX.XP_PER_YEAR * rootMul(s) * (XX.REALM_RATE[s.cult.realm] || 1) * (s.env || 1) * bodyFx(s).cult; }
 
   /* 日期：初一～初十、十一～二十、廿一～三十（初一＝朔日） */
   function dayLabel(d) {
@@ -458,7 +482,7 @@ XX.engine = (function () {
     var before = realmLabel(s), gain = Math.round(yearRate(s) * days / 360 * 10) / 10;
     var ups = addXp(s, gain);
     advance(s, 'day', days);
-    if (days >= 30) healSteps(s, Math.floor(days / 30));
+    if (days >= 30) healSteps(s, Math.floor(days / 30) * bodyFx(s).heal);
     var bn = atBottleneck(s);
     log(s, '打坐修煉' + days + '日，修為+' + gain + '。');
     return { gain: gain, ups: ups, bottleneck: bn, before: before };
@@ -473,7 +497,7 @@ XX.engine = (function () {
       if (atBottleneck(s)) { wasted++; s.cult.acc = Math.min(10, (s.cult.acc || 0) + 12); continue; }
       addXp(s, rate); gain += rate;
     }
-    healSteps(s, years);
+    healSteps(s, years * bodyFx(s).heal);
     var fired = advance(s, 'year', years);
     s.world.news = []; /* 閉關期間的大事直接寫進閉關訊息 */
     log(s, '閉關' + years + '年，出關時' + realmLabel(s) + '。');
@@ -494,7 +518,10 @@ XX.engine = (function () {
     P.push(['基礎', XX.BREAK_BASE[target] || 3]);
     var g = { '天': 20, '異': 15, '上': 8, '中': 0, '下': -8 }[s.player.root.grade] || 0; if (g) P.push(['靈根', g]);
     var h = { '無': 0, '輕傷': -10, '重傷': -25 }[s.hurt] || 0; if (h) P.push(['傷勢', h]);
-    (pillNames || []).slice(0, 2).forEach(function (n) { P.push(['丹藥：' + n, pillBonus(s, n)]); });
+    var fx = bodyFx(s), pills = (pillNames || []).slice(0, 2);
+    pills.forEach(function (n) { P.push(['丹藥：' + n, pillBonus(s, n)]); });
+    if (fx.pill && pills.length) P.push(['體質：' + s.player.body + '（丹藥）', fx.pill * pills.length]);
+    if (fx.brk) P.push(['體質：' + s.player.body, fx.brk]);
     var ag = 0, an = '';
     (s.arts || []).forEach(function (a) { if (a.kind === '主修') { var v = { '天': 10, '地': 6, '玄': 3, '黃': 0 }[a.grade] || 0; if (v > ag) { ag = v; an = a.name; } } });
     if (ag) P.push(['主修功法：' + an, ag]);
@@ -527,7 +554,7 @@ XX.engine = (function () {
     } else {
       s.cult.xp = Math.max(0, Math.round((s.cult.xp - xpNeed(s) * 0.3) * 10) / 10);
       s.cult.fails = s.cult.fails || {}; s.cult.fails[target] = (s.cult.fails[target] || 0) + 1;
-      if (Math.random() < 0.5) { var i = HURT.indexOf(s.hurt); s.hurt = HURT[Math.min(3, i + 1)]; hurt = true; }
+      if (Math.random() < bodyFx(s).hurtP) { var i = HURT.indexOf(s.hurt); s.hurt = HURT[Math.min(3, i + 1)]; hurt = true; }
       log(s, '衝擊' + tname + '失敗' + (hurt ? '，反噬受傷（' + s.hurt + '）' : '') + '。');
     }
     return { ok: ok, target: tname, rate: rate, hurt: hurt };
@@ -601,7 +628,7 @@ XX.engine = (function () {
   }
 
   return {
-    realm: realm, realmLabel: realmLabel, realmName: realmName, xpNeed: xpNeed, xpPct: xpPct, lifeLeft: lifeLeft,
+    realm: realm, realmLabel: realmLabel, realmName: realmName, bodyFx: bodyFx, xpNeed: xpNeed, xpPct: xpPct, lifeLeft: lifeLeft,
     atBottleneck: atBottleneck, yearRate: yearRate, timeLabel: timeLabel, nextEvent: nextEvent, rollRoot: rollRoot,
     create: create, migrate: migrate, apply: apply, resolvePending: resolvePending,
     canCultivate: canCultivate, train: train, maxSeclude: maxSeclude, seclude: seclude,

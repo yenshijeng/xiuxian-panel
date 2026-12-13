@@ -273,7 +273,7 @@
     var kv = [
       ['靈根', p.root.type + '（' + p.root.grade + '）', 'root'],
       ['修種', p.race === '妖' ? '妖族・' + p.form : p.race + '族', ''],
-      ['體質', p.body + (p.bodyDesc ? '：' + p.bodyDesc : ''), ''],
+      ['體質', p.body + (p.bodyDesc ? '：' + p.bodyDesc : '') + (E.bodyFx(S).txt ? '（' + E.bodyFx(S).txt + '）' : ''), ''],
       ['傷勢', S.hurt, 'hurt'],
       ['聲望', '正 ' + S.rep.zheng + '／魔 ' + S.rep.mo, '']
     ];
