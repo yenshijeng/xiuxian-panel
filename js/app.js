@@ -578,6 +578,20 @@
      地點名稱依序比關鍵字（前面的優先，例如「炎陽城坊市」算赤瘴域）；比不到（客棧、山路、鬼市…）就沿用上一張，記在存檔 S.bgReg。
      localStorage xx-bg：'0' 關閉、'fix' 固定原底圖、'pick:<代碼>' 固定某一張、其他（含舊版的 '1'）＝跟隨地點 */
   var BGS = [
+    /* 室內（不分域）：人在屋裡就用室內圖 */
+    ['kezhan', /客棧|酒樓|酒肆|茶館|茶樓/],
+    ['dongfu', /洞府|閉關室|靜室/],
+    /* 具體地點（2026-12-13 第二批），要排在地域前面 */
+    ['guishi', /鬼市/],
+    ['fangshi', /青嵐坊市|上古殘陣|^坊市/],
+    ['qingming', /青冥/],
+    ['qingshi', /青石村|山神廟/],
+    ['tianyancheng', /天衍城|仙盟總部/],
+    ['wanhun', /萬魂谷/],
+    ['chensha', /沉沙|沙下遺跡|上古王城/],
+    ['yuequan', /月泉|綠洲/],
+    ['yanyang', /炎陽城|火精市/],
+    /* 地域 */
     ['jinsha', /金沙|西域|沙海|月泉|綠洲|沉沙|伽藍寺|流沙|天機閣|沙漠|荒漠|沙丘/],
     ['wujinhai', /無盡海|仙島|海妖|滄浪|近海|海島|島嶼|漁村|海上|海邊|海岸|港口|法船/],
     ['hanyuan', /寒淵|北域|極夜|萬魂谷|邊境三鎮|黑石鎮|寒鴉鎮|望谷鎮|赤冰原|血河殿|幽冥宗|冰魄宮|陰屍門|極光|冰原|雪原|黑森林/],
@@ -585,7 +599,11 @@
     ['tianyan', /天衍|中州|京畿|皇城|皇宮|仙盟總部|上官家|聞人家|司徒家|欽天監/],
     ['qinglan', /青嵐|東域|坊市|青冥|青石村|山神廟|百草谷|靈犀書院|紫霞|落霞城|御獸山莊|靈礦/]
   ];
-  var BG_NAME = { qinglan: '青嵐域', chizhang: '赤瘴域', jinsha: '金沙域', hanyuan: '寒淵域', tianyan: '天衍州', wujinhai: '無盡海' };
+  var BG_NAME = { qinglan: '青嵐域', chizhang: '赤瘴域', jinsha: '金沙域', hanyuan: '寒淵域', tianyan: '天衍州', wujinhai: '無盡海',
+    fangshi: '青嵐坊市', guishi: '鬼市', qingming: '青冥秘境', qingshi: '青石村', tianyancheng: '天衍城', wanhun: '萬魂谷',
+    chensha: '沉沙古城', yuequan: '月泉城', yanyang: '炎陽城', dongfu: '洞府', kezhan: '客棧' };
+  var BG_GROUPS = [['地域', ['qinglan', 'chizhang', 'jinsha', 'hanyuan', 'tianyan', 'wujinhai']],
+    ['地點', ['fangshi', 'guishi', 'qingming', 'qingshi', 'tianyancheng', 'wanhun', 'chensha', 'yuequan', 'yanyang']], ['室內', ['dongfu', 'kezhan']]];
   function bgFor(place) { for (var i = 0; i < BGS.length; i++) if (BGS[i][1].test(place || '')) return BGS[i][0]; return ''; }
   function bgMode() {
     var v = null; try { v = localStorage.getItem('xx-bg'); } catch (e) {}
@@ -663,10 +681,13 @@
       '<label class="ck"><input type="checkbox" id="mFeedR"' + (fd.recv ? ' checked' : '') + '> 接收其他道友的突破消息（也會成為劇情裡的坊間傳聞）</label></p>' +
       '<p><label class="ck"><input type="checkbox" id="mArt"' + (S && S.opt && S.opt.art === false ? '' : ' checked') + '> 自動畫人物立繪與法器圖（免費生圖服務，忙線時會慢慢補）</label></p>' +
       '<p><label class="ck"><input type="checkbox" id="mBtn"' + (btnSend() ? ' checked' : '') + '> 劇情選項按了直接送出（不勾：先填進輸入框，可以改了再送）</label></p>' +
-      '<p>劇情區底圖：<select id="mBg">' + [['auto', '跟隨地點'], ['fix', '固定原底圖']].concat(Object.keys(BG_NAME).map(function (k) { return ['pick:' + k, '固定：' + BG_NAME[k]]; })).concat([['0', '關閉']]).map(function (o) {
+      '<p>劇情區底圖：<select id="mBg">' + (function () {
         var cur = bgMode(), v = cur === 'off' ? '0' : cur === 'auto' || cur === 'fix' ? cur : 'pick:' + cur;
-        return '<option value="' + o[0] + '"' + (o[0] === v ? ' selected' : '') + '>' + o[1] + '</option>';
-      }).join('') + '</select> <span class="small" id="mBgNow">' + (bgMode() === 'off' ? '' : '目前：' + esc(bgLabel())) + '</span><br><span class="small">覺得太花或手機太慢可以關掉。</span></p>' +
+        var op = function (val, t) { return '<option value="' + val + '"' + (val === v ? ' selected' : '') + '>' + t + '</option>'; };
+        return op('auto', '跟隨地點') + op('fix', '固定原底圖') +
+          BG_GROUPS.map(function (g) { return '<optgroup label="固定：' + g[0] + '">' + g[1].map(function (k) { return op('pick:' + k, BG_NAME[k]); }).join('') + '</optgroup>'; }).join('') +
+          op('0', '關閉');
+      })() + '</select> <span class="small" id="mBgNow">' + (bgMode() === 'off' ? '' : '目前：' + esc(bgLabel())) + '</span><br><span class="small">覺得太花或手機太慢可以關掉。</span></p>' +
       '<p><button class="btn" id="mOld">找回先前的角色</button></p>' +
       '<p><button class="btn" id="mReset" style="border-color:var(--red);color:var(--red)">刪除這個對話的角色，重新創角</button></p>');
     $('mOld').onclick = openOld;
