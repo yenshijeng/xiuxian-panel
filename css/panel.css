@@ -20,8 +20,12 @@ button{font:inherit;color:inherit;cursor:pointer}
 #left{grid-area:left;border-right:1px solid var(--line);padding:12px}
 #right{grid-area:right;border-left:1px solid var(--line);padding:12px;display:flex;flex-direction:column}
 #mid{grid-area:mid;display:flex;flex-direction:column;overflow:hidden;background:var(--bg);position:relative}
-#mid::before{content:'';position:absolute;inset:-8px;z-index:0;pointer-events:none;background:linear-gradient(rgba(18,22,26,.3),rgba(18,22,26,.55)),url(../img/bg.webp) center/cover no-repeat;filter:blur(1.5px)}
-body.nobg #mid::before{display:none}
+/* 劇情區底圖：兩層交替淡入（app.js midBg 依地點換圖），上面疊暗色漸層 */
+#mid>.midbg{position:absolute;inset:-8px;z-index:0;pointer-events:none;overflow:hidden}
+.midbg i{position:absolute;inset:0;background:center/cover no-repeat;filter:blur(1.5px);opacity:0;transition:opacity .9s ease}
+.midbg i.on{opacity:1}
+.midbg::after{content:'';position:absolute;inset:0;background:linear-gradient(rgba(18,22,26,.3),rgba(18,22,26,.55))}
+body.nobg #mid>.midbg{display:none}
 #mid>*{position:relative;z-index:1}
 .sec{margin-top:14px}.sec.grow{flex:1;min-height:120px;overflow:auto}
 h4{margin:0 0 6px;font-size:14px;color:var(--gold);font-weight:600;letter-spacing:1px}

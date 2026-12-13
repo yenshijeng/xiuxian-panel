@@ -247,11 +247,13 @@
       $('meAvatar').innerHTML = '<span class="av-in">？</span>'; $('meRealm').textContent = '—'; $('meXp').textContent = ''; $('meBar').style.width = '0';
       $('meKv').innerHTML = ''; $('meArts').innerHTML = ''; $('meGear').innerHTML = ''; $('meLook').textContent = '';
       $('pendBox').hidden = true; $('npcs').innerHTML = ''; $('items').innerHTML = ''; $('quests').innerHTML = ''; $('itemTabs').innerHTML = '';
+      midBg();
       return;
     }
     var p = S.player, left = E.lifeLeft(S), nx = E.nextEvent(S);
     $('tTime').textContent = E.timeLabel(S);
     $('tPlace').textContent = '📍 ' + (S.place || '未定');
+    midBg();
     $('tStones').textContent = '💎 靈石 ' + S.stones;
     $('tLife').textContent = '⏳ 壽元 ' + left + '/' + S.life.max;
     $('tLife').classList.toggle('warn', left <= 10);
@@ -572,9 +574,57 @@
     return s;
   }
   function btnSend() { try { return localStorage.getItem('xx-btnsend') !== '0'; } catch (e) { return true; } }
-  function bgOn() { try { return localStorage.getItem('xx-bg') !== '0'; } catch (e) { return true; } }
-  function setBg(on) { try { localStorage.setItem('xx-bg', on ? '1' : '0'); } catch (e) {} document.body.classList.toggle('nobg', !on); }
-  setBg(bgOn());
+  /* ---------- 劇情區底圖：跟著地點換（2026-12-13）----------
+     地點名稱依序比關鍵字（前面的優先，例如「炎陽城坊市」算赤瘴域）；比不到（客棧、山路、鬼市…）就沿用上一張，記在存檔 S.bgReg。
+     localStorage xx-bg：'0' 關閉、'fix' 固定原底圖、'pick:<代碼>' 固定某一張、其他（含舊版的 '1'）＝跟隨地點 */
+  var BGS = [
+    ['jinsha', /金沙|西域|沙海|月泉|綠洲|沉沙|伽藍寺|流沙|天機閣|沙漠|荒漠|沙丘/],
+    ['wujinhai', /無盡海|仙島|海妖|滄浪|近海|海島|島嶼|漁村|海上|海邊|海岸|港口|法船/],
+    ['hanyuan', /寒淵|北域|極夜|萬魂谷|邊境三鎮|黑石鎮|寒鴉鎮|望谷鎮|赤冰原|血河殿|幽冥宗|冰魄宮|陰屍門|極光|冰原|雪原|黑森林/],
+    ['chizhang', /赤瘴|南域|瘴林|瘴氣|萬妖林|妖庭|天魅閣|火山|炎陽城|鐵羽寨|五毒教|南離火宗/],
+    ['tianyan', /天衍|中州|京畿|皇城|皇宮|仙盟總部|上官家|聞人家|司徒家|欽天監/],
+    ['qinglan', /青嵐|東域|坊市|青冥|青石村|山神廟|百草谷|靈犀書院|紫霞|落霞城|御獸山莊|靈礦/]
+  ];
+  var BG_NAME = { qinglan: '青嵐域', chizhang: '赤瘴域', jinsha: '金沙域', hanyuan: '寒淵域', tianyan: '天衍州', wujinhai: '無盡海' };
+  function bgFor(place) { for (var i = 0; i < BGS.length; i++) if (BGS[i][1].test(place || '')) return BGS[i][0]; return ''; }
+  function bgMode() {
+    var v = null; try { v = localStorage.getItem('xx-bg'); } catch (e) {}
+    if (v === '0') return 'off';
+    if (v === 'fix') return 'fix';
+    if (v && v.indexOf('pick:') === 0 && BG_NAME[v.slice(5)]) return v.slice(5);
+    return 'auto';
+  }
+  var bgCur = '', bgKey = '', bgLayer = 0;
+  (function () {
+    var mb = document.createElement('div'); mb.className = 'midbg'; mb.id = 'midBg'; mb.innerHTML = '<i></i><i></i>';
+    var mid = $('mid'); if (mid) mid.insertBefore(mb, mid.firstChild);
+  })();
+  function midBg() {
+    var m = bgMode();
+    document.body.classList.toggle('nobg', m === 'off');
+    if (m === 'off') return;
+    var k = '';
+    if (m === 'auto') {
+      if (S) { k = bgFor(S.place) || S.bgReg || ''; if (k && S.bgReg !== k) S.bgReg = k; }
+    } else if (m !== 'fix') k = m;
+    var url = k ? 'img/bg/bg_' + k + '.webp' : 'img/bg.webp';
+    bgKey = k;
+    if (url === bgCur) return;
+    bgCur = url;
+    var im = new Image();
+    im.onload = function () {
+      if (bgCur !== url) return;   /* 載入途中又換了地點 */
+      var box = $('midBg'); if (!box) return;
+      var ls = box.children; bgLayer = 1 - bgLayer;
+      ls[bgLayer].style.backgroundImage = 'url("' + url + '")';
+      ls[bgLayer].classList.add('on'); ls[1 - bgLayer].classList.remove('on');
+    };
+    im.onerror = function () { if (bgCur === url && k) { bgKey = ''; midBgDefault(); } };   /* 圖載不到就退回原底圖 */
+    im.src = url;
+  }
+  function midBgDefault() { var u = 'img/bg.webp', box = $('midBg'); if (!box) return; bgCur = u; bgLayer = 1 - bgLayer; box.children[bgLayer].style.backgroundImage = 'url("' + u + '")'; box.children[bgLayer].classList.add('on'); box.children[1 - bgLayer].classList.remove('on'); }
+  function bgLabel() { return bgKey ? BG_NAME[bgKey] : '原底圖'; }
+  midBg();
   /* 找回先前的角色：列出被備份起來的舊角色（誤判清空、重新開始、刪除角色時都會備份），這個對話的排前面 */
   function openOld() {
     ST.keys('conv:').then(function (ks) {
@@ -613,7 +663,10 @@
       '<label class="ck"><input type="checkbox" id="mFeedR"' + (fd.recv ? ' checked' : '') + '> 接收其他道友的突破消息（也會成為劇情裡的坊間傳聞）</label></p>' +
       '<p><label class="ck"><input type="checkbox" id="mArt"' + (S && S.opt && S.opt.art === false ? '' : ' checked') + '> 自動畫人物立繪與法器圖（免費生圖服務，忙線時會慢慢補）</label></p>' +
       '<p><label class="ck"><input type="checkbox" id="mBtn"' + (btnSend() ? ' checked' : '') + '> 劇情選項按了直接送出（不勾：先填進輸入框，可以改了再送）</label></p>' +
-      '<p><label class="ck"><input type="checkbox" id="mBg"' + (bgOn() ? ' checked' : '') + '> 劇情區底圖（覺得太花或手機太慢可以關掉）</label></p>' +
+      '<p>劇情區底圖：<select id="mBg">' + [['auto', '跟隨地點'], ['fix', '固定原底圖']].concat(Object.keys(BG_NAME).map(function (k) { return ['pick:' + k, '固定：' + BG_NAME[k]]; })).concat([['0', '關閉']]).map(function (o) {
+        var cur = bgMode(), v = cur === 'off' ? '0' : cur === 'auto' || cur === 'fix' ? cur : 'pick:' + cur;
+        return '<option value="' + o[0] + '"' + (o[0] === v ? ' selected' : '') + '>' + o[1] + '</option>';
+      }).join('') + '</select> <span class="small" id="mBgNow">' + (bgMode() === 'off' ? '' : '目前：' + esc(bgLabel())) + '</span><br><span class="small">覺得太花或手機太慢可以關掉。</span></p>' +
       '<p><button class="btn" id="mOld">找回先前的角色</button></p>' +
       '<p><button class="btn" id="mReset" style="border-color:var(--red);color:var(--red)">刪除這個對話的角色，重新創角</button></p>');
     $('mOld').onclick = openOld;
@@ -622,7 +675,12 @@
     $('mFeedR').onchange = function () { fd.recv = this.checked; feedCfg(); render(); toast(this.checked ? '會接收其他道友的突破消息' : '不再接收突破消息'); if (this.checked) feedSoon(); };
     $('mArt').onchange = function () { if (!S) return; S.opt.art = this.checked; save(); toast(this.checked ? '已開啟自動配圖' : '已關閉自動配圖'); };
     $('mBtn').onchange = function () { try { localStorage.setItem('xx-btnsend', this.checked ? '1' : '0'); } catch (e) {} toast(this.checked ? '選項按了直接送出' : '選項會先填進輸入框，可以改了再送'); };
-    $('mBg').onchange = function () { setBg(this.checked); toast(this.checked ? '已開啟底圖' : '已關閉底圖'); };
+    $('mBg').onchange = function () {
+      try { localStorage.setItem('xx-bg', this.value === 'auto' ? '1' : this.value); } catch (e) {}
+      midBg();
+      var t = bgMode() === 'off' ? '' : '目前：' + bgLabel(); if ($('mBgNow')) $('mBgNow').textContent = t;
+      toast(bgMode() === 'off' ? '已關閉底圖' : bgMode() === 'auto' ? '底圖會跟著地點換' : '底圖已固定');
+    };
     $('mExp').onclick = function () { if (!S) return toast('沒有角色'); expCode(function (code) { $('mCode').value = code; $('mCode').select(); toast('存檔碼已產生，按「複製」帶走'); }); };
     $('mCopy').onclick = function () { copyBox($('mCode')); };
     $('mImp').onclick = function () {
