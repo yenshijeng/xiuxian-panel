@@ -415,6 +415,8 @@ XX.engine = (function () {
           break;
         case 'me':
           if (e.look) { s.player.look_en = String(e.look).slice(0, 240); }
+          /* zh：中文一句外貌與穿著，取代面板「外表」欄（換裝、化形、毀容等） */
+          if (e.zh) { s.player.look = String(e.zh).slice(0, 80); s.player.outfit = ''; notes.push('外表更新'); }
           break;
         case 'body':
           /* 體質覺醒或轉變：劇情裡得到特殊體質 */

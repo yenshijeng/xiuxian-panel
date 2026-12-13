@@ -2,7 +2,7 @@
 (function () {
   var E = XX.engine, ST = XX.store;
   var DEMO = window.parent === window || /[?&]demo=1/.test(location.search);
-  var TAIL = '\n（以上是面板狀態，以此為準；時空列照抄時間與地點。這回合只要有花用或得到靈石物品、換地點、新人物登場、時間經過，就要在正文後輸出 xxs 區塊；同一回合有幾件事就依序列幾個事件，不要只記一件；有人物死亡，npc 事件一定要加 gone；已登記的人物有了新名字，npc 事件用新名字並加 was 寫舊名；殺人、劫掠、行善、救人這類會傳出去的事送 rep，人物態度明顯改變送 favor；人物突破、晉升或跌境，用 npc 事件更新 realm；玩家得到特殊體質送 body。）';
+  var TAIL = '\n（以上是面板狀態，以此為準；時空列照抄時間與地點。這回合只要有花用或得到靈石物品、換地點、新人物登場、時間經過，就要在正文後輸出 xxs 區塊；同一回合有幾件事就依序列幾個事件，不要只記一件；有人物死亡，npc 事件一定要加 gone；已登記的人物有了新名字，npc 事件用新名字並加 was 寫舊名；殺人、劫掠、行善、救人這類會傳出去的事送 rep，人物態度明顯改變送 favor；人物突破、晉升或跌境，用 npc 事件更新 realm；玩家得到特殊體質送 body；玩家換裝或外貌改變送 me，附英文 look 與中文 zh。）';
   var S = null, conv = '', userCnt = 0, busy = false, hist = [], itemTab = '丹藥', turn = 0, recent = {};
   var $ = function (id) { return document.getElementById(id); };
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -431,6 +431,23 @@
     }
   });
   /* 功法：點開看說明，可以廢棄；下回合告訴 AI 不要再使用 */
+  /* 外表：玩家自己改中文描述，下回合請 AI 送 me 事件補英文外貌（立繪跟著重畫） */
+  $('meLook').addEventListener('click', function () {
+    if (!S) return;
+    var p = S.player, cur = [p.look, p.outfit].filter(Boolean).join('；');
+    modal('<h3>修改外表</h3><p class="small">換了衣服、化形或外貌改變時用。改完下回合會請 AI 照這段描述更新立繪。</p>' +
+      '<div class="fld"><label>外表與穿著（一句話）</label><input id="lkIn" maxlength="80" value="' + esc(cur) + '"></div>' +
+      '<div class="nav"><button class="btn" data-a="close">取消</button><button class="btn pri" id="lkGo">確定</button></div>');
+    $('lkIn').focus();
+    $('lkGo').onclick = function () {
+      var t = ($('lkIn').value || '').trim().slice(0, 80);
+      if (!t || t === cur) { closeModal(); return; }
+      p.look = t; p.outfit = '';
+      E.log(S, '（手動修正）外表改為：' + t + '。');
+      S.fix = (S.fix ? S.fix + '；' : '') + '玩家更新了外表：' + t + '；這回合送一個 me 事件，look 寫英文一句外貌與穿著，zh 照抄這段中文';
+      save(); render(); closeModal(); toast('外表已更新，下回合會請 AI 重畫立繪');
+    };
+  });
   $('meArts').addEventListener('click', function (e) {
     var li = e.target.closest('[data-art]'); if (!li || !S) return;
     var i = +li.dataset.art, a = S.arts[i]; if (!a) return;

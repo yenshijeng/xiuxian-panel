@@ -198,3 +198,4 @@ h4 small{color:var(--dim);font-weight:400}
 @keyframes feedIn{from{opacity:0;transform:translate(-50%,-10px)}to{opacity:1;transform:translate(-50%,0)}}
 @keyframes feedGlow{from{box-shadow:0 0 8px rgba(216,180,106,.35)}to{box-shadow:0 0 22px rgba(216,180,106,.8)}}
 .feed-list li{font-size:13px}.feed-list li small{color:var(--dim)}.feed-list li.big{color:var(--gold)}
+#meLook{cursor:pointer}#meLook:hover{color:var(--gold)}
