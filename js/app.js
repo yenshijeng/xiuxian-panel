@@ -264,7 +264,7 @@
     $('meAvatar').outerHTML = '<div class="avatar" id="meAvatar" data-zoom="' + esc(XX.img.src(p.img)) + '">' + pic(psrc, p.name, 'av-in') + '</div>';
     $('meName').textContent = p.name;
     var o = XX.ORIGINS.filter(function (x) { return x.id === p.origin; })[0];
-    $('meSub').textContent = p.gender + '・' + S.life.age + '歲・' + (o ? o.name : '');
+    $('meSub').textContent = p.gender + '・' + S.life.age + '歲・' + (p.ident || (o ? o.name : ''));
     $('meRealm').textContent = E.realmLabel(S);
     var need = E.xpNeed(S);
     var bn = E.atBottleneck(S);
@@ -1044,7 +1044,7 @@
     if (!fd.share || DEMO || !curRole || !S || lv < 2) return;
     try {
       fetch(FEED_API, { method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ game: 'xiuxian', role: curRole, name: S.player.name, realm: E.realmLabel(S), origin: originName(S.player.origin), lv: lv }) })
+        body: JSON.stringify({ game: 'xiuxian', role: curRole, name: S.player.name, realm: E.realmLabel(S), origin: S.player.idName || originName(S.player.origin), lv: lv }) })
         .then(function (r) { return r.json(); }).then(function (j) { if (j && j.id) fd.mine.push(j.id); }, function () {});
     } catch (e) {}
   }
@@ -1132,17 +1132,23 @@
   /* ---------- 創角 ---------- */
   var cc = null;
   function openCreate() {
-    cc = { step: 0, origin: '', name: '', gender: '男', root: E.rollRoot(), rolls: 3, body: '無', form: '狐', look: '', outfit: '' };
+    cc = { mode: 'quick', step: 0, origin: '', name: '', gender: '男', root: E.rollRoot(), rolls: 3, body: randBody(), form: '狐', look: '', outfit: '' };
+    cc.a = advNew();
     $('modal').dataset.lock = '1';
     drawCreate();
   }
   var STEPS = ['出身', '名字', '資質', '外表', '確認'];
+  /* 快速創角的體質隨機抽：無 40%，其餘平分 */
+  function randBody() {
+    var bs = XX.BODIES.filter(function (b) { return b.name !== '無'; });
+    return Math.random() < 0.4 || !bs.length ? '無' : bs[Math.floor(Math.random() * bs.length)].name;
+  }
   function drawCreate() {
     var h = '<div class="cc"><h3>踏上仙途</h3><div class="steps">' + STEPS.map(function (s, i) { return i === cc.step ? '<b>' + s + '</b>' : s; }).join(' ・ ') + '</div>';
     if (cc.step === 0) {
       h += '<div class="cards">' + XX.ORIGINS.map(function (o) {
         return '<div class="card' + (cc.origin === o.id ? ' on' : '') + '" data-org="' + o.id + '"><span class="ic">' + o.icon + '</span><b>' + o.name + '</b><small>' + o.pitch + '</small><div class="hk">開局：' + o.hook + '</div></div>';
-      }).join('') + '</div>';
+      }).join('') + '<div class="card adv" data-adv="1"><span class="ic">⚙</span><b>進階創角</b><small>自選身分、勢力、地位、師父與開局事件，用點數換資質。</small><div class="hk">點數制，可用代價換點</div></div></div>';
     } else if (cc.step === 1) {
       h += '<div class="fld"><label>名字</label><input id="ccName" maxlength="8" value="' + esc(cc.name) + '" placeholder="二到四個字"></div>' +
         '<div class="fld"><label>性別</label><div class="chips">' + ['男', '女'].map(function (g) { return '<button data-g="' + g + '"' + (cc.gender === g ? ' class="on"' : '') + '>' + g + '</button>'; }).join('') + '</div></div>';
@@ -1153,7 +1159,9 @@
       h += '<div class="fld"><label>' + (o.race === '妖' ? '血脈' : '靈根') + '（測靈石的結果）</label><div class="rootbox"><div class="big">' + cc.root.type + '・' + cc.root.grade + '品</div><small>' + g.desc + '</small></div>' +
         '<p style="text-align:center"><button class="btn" id="ccRoll"' + (cc.rolls ? '' : ' disabled') + '>再測一次（剩 ' + cc.rolls + ' 次）</button></p></div>';
       if (o.realm === 0) h += '<p class="small">凡人還沒踏入練氣，靈根要等遇到仙緣才派得上用場。</p>';
-      h += '<div class="fld"><label>體質</label><select id="ccBody">' + XX.BODIES.map(function (b) { return '<option' + (cc.body === b.name ? ' selected' : '') + ' value="' + b.name + '">' + b.name + '｜' + b.desc + '</option>'; }).join('') + '</select></div>';
+      var bd = XX.BODIES.filter(function (b) { return b.name === cc.body; })[0];
+      h += '<div class="fld"><label>體質（天生，隨機抽出）</label><div class="rootbox"><div class="big">' + cc.body + '</div><small>' + (bd ? bd.desc : '') + '</small></div>' +
+        '<p class="small">想自己挑體質，請回第一步選「進階創角」。</p></div>';
     } else if (cc.step === 3) {
       h += '<div class="fld"><label>外表（一句話）</label><input id="ccLook" maxlength="40" value="' + esc(cc.look) + '" placeholder="例如：清瘦，眉間有一道淺疤"></div>' +
         '<div class="fld"><label>服裝（一句話）</label><input id="ccOutfit" maxlength="40" value="' + esc(cc.outfit) + '" placeholder="例如：洗到發白的青布長衫"></div>' +
@@ -1175,6 +1183,7 @@
   function bindCreate() {
     var body = $('mBody');
     body.onclick = function (e) {
+      if (e.target.closest('[data-adv]')) { cc.mode = 'adv'; cc.step = 0; drawAdv(); return; }
       var c = e.target.closest('[data-org]'); if (c) { cc.origin = c.dataset.org; drawCreate(); return; }
       var g = e.target.closest('[data-g]'); if (g) { keep(); cc.gender = g.dataset.g; drawCreate(); return; }
       var f = e.target.closest('[data-f]'); if (f) { keep(); cc.form = f.dataset.f; drawCreate(); return; }
@@ -1207,6 +1216,230 @@
       (cc.look ? '外表：' + cc.look + '。' : '') + (cc.outfit ? '穿著：' + cc.outfit + '。' : '') +
       '\n請從這個開局寫起：' + o.hook +
       '\n（隨身物品已在面板上，不要再給一次；本回合 xxs 必須包含 me 事件，用英文寫我的外貌與穿著。）';
+    post({ t: 'fill', text: t, send: true, keep: true });
+  }
+
+  /* ---------- 進階創角（資料在 js/data/adv.js）---------- */
+  /* 身分 → 勢力（衝突自動轉潛伏）→ 地位 → 師父 → 代價 → 開局事件 → 資質 → 名字外表 → 確認；點數 10，代價最多再加 4 */
+  var ADV_STEPS = ['身分', '勢力', '地位', '師父', '代價', '開局', '資質', '名字外表', '確認'];
+  function advNew() {
+    return { id: '', fac: '', rank: -1, mentor: -1, mname: '', fam: '', enemy: '', useEnemy: false, hurt: false, debt: '', ill: false,
+      ev: 0, evText: '', stage: 0, rer: 0, pick: false, pg: '上', pt: [], body: '無', spt: 0, gear: -1, gtype: 0 };
+  }
+  function aId() { var a = cc.a; return XX.ADV.IDS.filter(function (x) { return x.id === a.id; })[0]; }
+  function aFac() { return XX.ADV.F[cc.a.fac]; }
+  function aCovert() { var i = aId(); return !!(i && cc.a.fac && i.covert.indexOf(cc.a.fac) >= 0); }
+  function aRanks() { var f = aFac(); return f ? f.ranks : []; }
+  function aRankIx() { var r = aRanks(); if (!r.length) return -1; if (cc.a.rank < 0 || cc.a.rank >= r.length) { var z = 0; r.forEach(function (x, i) { if (x[1] === 0 && !z) z = i + 1; }); cc.a.rank = z ? z - 1 : 0; } return cc.a.rank; }
+  function aMentors() {
+    var f = aFac(); if (!f) return [];
+    if (f.custom) return [{ name: cc.a.mname || '（自己取名）', realm: '築基中期', who: (cc.a.fam || '家族') + '的族中長輩', cost: 2, custom: true }];
+    return f.mentors;
+  }
+  function aGain() { var a = cc.a; return Math.min(XX.ADV.GAIN_MAX, (a.useEnemy && a.enemy ? 2 : 0) + (a.hurt ? 1 : 0) + (a.debt ? 1 : 0) + (a.ill ? 1 : 0)); }
+  function aSpend() {
+    var a = cc.a, r = aRanks(), ri = aRankIx(), ms = aMentors(), id = aId();
+    var n = (ri >= 0 ? r[ri][1] : 0) + (a.mentor >= 0 && ms[a.mentor] ? ms[a.mentor].cost : 0);
+    if (!(id && id.mortal)) n += XX.ADV.STAGES[a.stage][1];
+    n += a.rer + (a.pick ? XX.ADV.ROOT_PICK[a.pg] : 0) + (a.body !== '無' ? 3 : 0) + a.spt + (a.gear >= 0 ? XX.ADV.GEAR_GRADE[a.gear][1] : 0);
+    return n;
+  }
+  function aLeft() { return XX.ADV.BASE + aGain() - aSpend(); }
+  function aRoot() {
+    var a = cc.a;
+    if (!a.pick) return cc.root;
+    var t = a.pt.slice(0, a.pg === '上' ? 2 : 1);
+    return { type: t.join('') || '？', grade: a.pg };
+  }
+  function aRootOk() { var a = cc.a; return !a.pick || a.pt.length === (a.pg === '上' ? 2 : 1); }
+  function chip(attr, val, on, label) { return '<button data-' + attr + '="' + esc(String(val)) + '"' + (on ? ' class="on"' : '') + '>' + label + '</button>'; }
+  function ptsTxt(n) { return n > 0 ? '−' + n + ' 點' : n < 0 ? '+' + (-n) + ' 點' : '0 點'; }
+  function drawAdv() {
+    var a = cc.a, id = aId(), f = aFac(), st = cc.step, left = aLeft();
+    var h = '<div class="cc adv"><h3>踏上仙途・進階創角</h3><div class="steps">' + ADV_STEPS.map(function (s, i) { return i === st ? '<b>' + s + '</b>' : s; }).join(' ・ ') + '</div>' +
+      '<p class="advpts' + (left < 0 ? ' bad' : '') + '">剩餘點數 <b>' + left + '</b>（基本 ' + XX.ADV.BASE + '，代價 +' + aGain() + '，已花 ' + aSpend() + '）</p>';
+    if (st === 0) {
+      h += '<div class="cards">' + XX.ADV.IDS.map(function (x) {
+        return '<div class="card' + (a.id === x.id ? ' on' : '') + '" data-aid="' + x.id + '"><span class="ic">' + x.icon + '</span><b>' + x.name + '</b><small>' + x.pitch + '</small></div>';
+      }).join('') + '</div>';
+    } else if (st === 1) {
+      h += '<div class="fld"><label>勢力</label><div class="chips">' + id.facs.map(function (n) { return chip('afac', n, a.fac === n, n); }).join('') + '</div></div>';
+      if (id.covert.length) h += '<div class="fld"><label>潛伏（選了自動轉為「' + id.covertName + '」，身分被識破就有殺身之禍）</label><div class="chips">' +
+        id.covert.map(function (n) { return chip('afac', n, a.fac === n, '🎭 ' + n); }).join('') + '</div></div>';
+      if (f && f.custom) h += '<div class="fld"><label>家族名稱</label><input id="aFam" maxlength="8" value="' + esc(a.fam) + '" placeholder="例如：雲氏、衛家"></div>';
+      if (f && f.stance && f.place) h += '<p class="small">所在地：' + esc(f.place) + (aCovert() ? '。你以' + id.name + '的身分潛伏其中。' : '') + '</p>';
+    } else if (st === 2) {
+      var r = aRanks(), ri = aRankIx();
+      h += r.length ? '<div class="fld"><label>地位</label><div class="chips">' + r.map(function (x, i) { return chip('arank', i, ri === i, x[0] + ' <small>' + ptsTxt(x[1]) + '</small>'); }).join('') + '</div></div>'
+        : '<p>這個身分沒有地位之分，直接下一步。</p>';
+    } else if (st === 3) {
+      var ms = aMentors();
+      h += '<div class="fld"><label>師父（首腦不開放當師父）</label><div class="chips col">' + chip('amen', -1, a.mentor < 0, '不拜師 <small>0 點</small>') +
+        ms.map(function (x, i) { return chip('amen', i, a.mentor === i, esc(x.name) + '｜' + x.realm + '｜' + esc(x.who) + ' <small>' + ptsTxt(x.cost) + '</small>'); }).join('') + '</div></div>';
+      if (f && f.custom && a.mentor === 0) h += '<div class="fld"><label>長輩的名字</label><input id="aMname" maxlength="8" value="' + esc(a.mname) + '"></div>';
+      if (!ms.length) h += '<p class="small">這個身分沒有可拜的師父，可以在劇情裡自己找。</p>';
+    } else if (st === 4) {
+      h += '<p class="small">代價可以換點數，最多加 ' + XX.ADV.GAIN_MAX + ' 點。</p>' +
+        '<label class="ck"><input type="checkbox" id="aEn"' + (a.useEnemy ? ' checked' : '') + '> 仇家追殺 <small>+2 點</small>：</label> <input id="aEnemy" list="aEnList" maxlength="12" value="' + esc(a.enemy) + '" placeholder="勢力或人物"><datalist id="aEnList">' +
+        Object.keys(XX.ADV.F).filter(function (n) { return XX.ADV.F[n].type !== 'none' && !XX.ADV.F[n].custom; }).concat(['青狼幫', '獵妖師', '仙盟']).map(function (n) { return '<option value="' + n + '">'; }).join('') + '</datalist><br>' +
+        '<label class="ck"><input type="checkbox" id="aHurt"' + (a.hurt ? ' checked' : '') + '> 開局帶傷 <small>+1 點</small>（開局重傷）</label><br>' +
+        '<label class="ck">欠債 <small>+1 點</small>：</label> <span class="chips inl">' + chip('adebt', '', !a.debt, '不欠') + chip('adebt', '上官家', a.debt === '上官家', '上官家') + chip('adebt', '沙海商盟', a.debt === '沙海商盟', '沙海商盟') + '</span><br>' +
+        '<label class="ck"><input type="checkbox" id="aIll"' + (a.ill ? ' checked' : '') + '> 舊疾 <small>+1 點</small>（壽元大限少 20 年）</label>';
+    } else if (st === 5) {
+      var evs = f ? f.events : [];
+      if (aCovert()) h += '<p class="small">你以' + id.name + '的身分潛伏在' + esc(a.fac) + '（' + id.covertName + '）。</p>';
+      h += '<div class="fld"><label>開局事件</label><div class="chips col">' + evs.map(function (e, i) { return chip('aev', i, a.ev === i, esc(e)); }).join('') + chip('aev', 'c', a.ev === 'c', '自己寫一句') + '</div></div>';
+      if (a.ev === 'c') h += '<div class="fld"><input id="aEvText" maxlength="60" value="' + esc(a.evText) + '" placeholder="例如：師父閉關前把一封信交給我，要我十年後才拆"></div>';
+    } else if (st === 6) {
+      if (id.race === '妖') h += '<div class="fld"><label>本相</label><div class="chips">' + XX.BEAST_FORMS.map(function (x) { return chip('f', x, cc.form === x, x); }).join('') + '</div></div>';
+      var rt = aRoot(), g = XX.ROOT_GRADES.filter(function (x) { return x.g === rt.grade; })[0];
+      h += '<div class="fld"><label>' + (id.race === '妖' ? '血脈' : '靈根') + '</label><div class="rootbox"><div class="big">' + rt.type + '・' + rt.grade + '品</div><small>' + (g ? g.desc : '') + '</small></div>' +
+        '<p style="text-align:center">' + (a.pick ? '<button class="btn sm" id="aRand">改回測靈石</button>' :
+          '<button class="btn sm" id="aRoll"' + (a.rer < 2 ? '' : ' disabled') + '>再測一次（−1 點，剩 ' + (2 - a.rer) + ' 次）</button> <button class="btn sm" id="aPick">直接指定品級</button>') + '</p>';
+      if (a.pick) {
+        h += '<div class="chips">' + ['上', '異', '天'].map(function (x) { return chip('apg', x, a.pg === x, x + '品 <small>' + ptsTxt(XX.ADV.ROOT_PICK[x]) + '</small>'); }).join('') + '</div>' +
+          '<p class="small">選屬性（' + (a.pg === '上' ? '兩種' : '一種') + '）：</p><div class="chips">' + (a.pg === '異' ? ['雷', '冰', '風'] : ['金', '木', '水', '火', '土']).map(function (x) { return chip('apt', x, a.pt.indexOf(x) >= 0, x); }).join('') + '</div>';
+      }
+      h += '</div><div class="fld"><label>體質（指定一種 −3 點）</label><select id="aBody">' + XX.BODIES.map(function (b) { return '<option' + (a.body === b.name ? ' selected' : '') + ' value="' + b.name + '">' + b.name + '｜' + b.desc + '</option>'; }).join('') + '</select></div>';
+      if (!id.mortal) h += '<div class="fld"><label>起始境界</label><div class="chips">' + XX.ADV.STAGES.map(function (x, i) { return chip('astage', i, a.stage === i, x[2] + ' <small>' + ptsTxt(x[1]) + '</small>'); }).join('') + '</div></div>';
+      else h += '<p class="small">凡人還沒踏入練氣，靈根要等遇到仙緣才派得上用場。</p>';
+      h += '<div class="fld"><label>起始靈石（每點 ' + XX.ADV.STONE_PT + ' 下品，最多 ' + XX.ADV.STONE_MAX + ' 點）</label><div class="chips">' +
+        [0, 1, 2, 3, 4, 5, 6].map(function (n) { return chip('aspt', n, a.spt === n, (id.stones + n * XX.ADV.STONE_PT) + ''); }).join('') + '</div></div>' +
+        '<div class="fld"><label>起始法器</label><div class="chips">' + chip('agear', -1, a.gear < 0, '不要') +
+        XX.ADV.GEAR_GRADE.map(function (x, i) { return chip('agear', i, a.gear === i, '一階' + x[0] + ' <small>' + ptsTxt(x[1]) + '</small>'); }).join('') + '</div>' +
+        (a.gear >= 0 ? '<div class="chips" style="margin-top:6px">' + XX.ADV.GEAR.map(function (x, i) { return chip('agt', i, a.gtype === i, x[0]); }).join('') + '</div>' : '') + '</div>';
+    } else if (st === 7) {
+      h += '<div class="fld"><label>名字</label><input id="ccName" maxlength="8" value="' + esc(cc.name) + '" placeholder="二到四個字"></div>' +
+        '<div class="fld"><label>性別</label><div class="chips">' + ['男', '女'].map(function (x) { return chip('g', x, cc.gender === x, x); }).join('') + '</div></div>' +
+        '<div class="fld"><label>外表（一句話）</label><input id="ccLook" maxlength="40" value="' + esc(cc.look) + '" placeholder="例如：清瘦，眉間有一道淺疤"></div>' +
+        '<div class="fld"><label>服裝（一句話）</label><input id="ccOutfit" maxlength="40" value="' + esc(cc.outfit) + '" placeholder="例如：洗到發白的青布長衫"></div>';
+    } else {
+      var A = advBuild(), rt2 = aRoot();
+      h += '<table><tr><th>身分</th><td>' + esc(A.title) + '</td></tr><tr><th>名字</th><td>' + esc(cc.name) + '（' + cc.gender + '，' + A.age + '歲）</td></tr>' +
+        '<tr><th>師父</th><td>' + (A.mentor ? esc(A.mentor.name + '（' + A.mentor.realm + '）') : '無') + '</td></tr>' +
+        '<tr><th>代價</th><td>' + (A.costTxt.join('、') || '無') + '</td></tr>' +
+        '<tr><th>' + (A.race === '妖' ? '本相／血脈' : '靈根') + '</th><td>' + (A.race === '妖' ? cc.form + '／' : '') + rt2.type + '・' + rt2.grade + '品</td></tr>' +
+        '<tr><th>體質</th><td>' + a.body + '</td></tr><tr><th>境界</th><td>' + (A.mortal ? '凡人' : XX.ADV.STAGES[a.stage][2]) + '・靈石 ' + A.stones + '</td></tr>' +
+        '<tr><th>物品</th><td>' + (A.items.map(function (x) { return esc(x[0]); }).join('、') || '無') + '</td></tr>' +
+        '<tr><th>開局</th><td>' + esc(A.event) + '</td></tr></table>' + (left < 0 ? '<p class="advpts bad">點數不夠，請回前面調整。</p>' : '');
+    }
+    h += '<div class="nav"><button class="btn" id="ccBack">上一步</button><button class="btn pri" id="ccNext">' + (st === 8 ? '開始' : '下一步') + '</button></div></div>';
+    modal(h);
+    bindAdv();
+  }
+  function advKeep() {
+    var a = cc.a, v;
+    if ((v = $('aFam'))) a.fam = v.value.trim().slice(0, 8);
+    if ((v = $('aMname'))) a.mname = v.value.trim().slice(0, 8);
+    if ((v = $('aEn'))) { a.useEnemy = v.checked; a.enemy = $('aEnemy').value.trim().slice(0, 12); }
+    if ((v = $('aHurt'))) a.hurt = v.checked;
+    if ((v = $('aIll'))) a.ill = v.checked;
+    if ((v = $('aEvText'))) a.evText = v.value.trim().slice(0, 60);
+    if ((v = $('aBody'))) a.body = v.value;
+    keep();
+  }
+  function bindAdv() {
+    var a = cc.a;
+    $('mBody').onclick = function (e) {
+      var t = e.target.closest('[data-aid],[data-afac],[data-arank],[data-amen],[data-adebt],[data-aev],[data-apg],[data-apt],[data-astage],[data-aspt],[data-agear],[data-agt],[data-g],[data-f]');
+      if (!t) return;
+      advKeep();
+      var d = t.dataset;
+      if (d.aid !== undefined) { if (a.id !== d.aid) { a.id = d.aid; a.fac = ''; a.rank = -1; a.mentor = -1; a.ev = 0; } }
+      else if (d.afac !== undefined) { if (a.fac !== d.afac) { a.fac = d.afac; a.rank = -1; a.mentor = -1; a.ev = 0; } }
+      else if (d.arank !== undefined) a.rank = +d.arank;
+      else if (d.amen !== undefined) a.mentor = +d.amen;
+      else if (d.adebt !== undefined) a.debt = d.adebt;
+      else if (d.aev !== undefined) a.ev = d.aev === 'c' ? 'c' : +d.aev;
+      else if (d.apg !== undefined) { a.pg = d.apg; a.pt = []; }
+      else if (d.apt !== undefined) {
+        var i = a.pt.indexOf(d.apt), mx = a.pg === '上' ? 2 : 1;
+        if (i >= 0) a.pt.splice(i, 1); else { a.pt.push(d.apt); if (a.pt.length > mx) a.pt.shift(); }
+      }
+      else if (d.astage !== undefined) a.stage = +d.astage;
+      else if (d.aspt !== undefined) a.spt = +d.aspt;
+      else if (d.agear !== undefined) a.gear = +d.agear;
+      else if (d.agt !== undefined) a.gtype = +d.agt;
+      else if (d.g !== undefined) cc.gender = d.g;
+      else if (d.f !== undefined) cc.form = d.f;
+      drawAdv();
+    };
+    var x;
+    if ((x = $('aBody'))) x.onchange = function () { advKeep(); drawAdv(); };
+    ['aEn', 'aHurt', 'aIll'].forEach(function (k) { var el = $(k); if (el) el.onchange = function () { advKeep(); drawAdv(); }; });
+    if ((x = $('aRoll'))) x.onclick = function () { advKeep(); if (a.rer < 2) { a.rer++; cc.root = E.rollRoot(); drawAdv(); } };
+    if ((x = $('aPick'))) x.onclick = function () { advKeep(); a.pick = true; a.pt = []; drawAdv(); };
+    if ((x = $('aRand'))) x.onclick = function () { advKeep(); a.pick = false; drawAdv(); };
+    $('ccBack').onclick = function () {
+      advKeep();
+      if (cc.step === 0) { cc.mode = 'quick'; cc.step = 0; drawCreate(); return; }
+      cc.step--; drawAdv();
+    };
+    $('ccNext').onclick = function () {
+      advKeep();
+      var f = aFac();
+      if (cc.step === 0 && !a.id) return toast('請選擇身分');
+      if (cc.step === 1 && !a.fac) return toast('請選擇勢力');
+      if (cc.step === 1 && f && f.custom && !a.fam) return toast('請輸入家族名稱');
+      if (cc.step === 3 && f && f.custom && a.mentor === 0 && !a.mname) return toast('請替長輩取個名字');
+      if (cc.step === 4 && a.useEnemy && !a.enemy) return toast('請填寫仇家是誰');
+      if (cc.step === 5 && a.ev === 'c' && !a.evText) return toast('請寫下開局事件');
+      if (cc.step === 6 && !aRootOk()) return toast('請選好靈根屬性');
+      if (cc.step === 7 && !cc.name.trim()) return toast('請輸入名字');
+      if (cc.step < 8) { cc.step++; drawAdv(); return; }
+      if (aLeft() < 0) return toast('點數不夠，請回前面調整');
+      finishAdv();
+    };
+  }
+  /* 把選項整理成開局資料 */
+  function advBuild() {
+    var a = cc.a, id = aId(), f = aFac(), cov = aCovert(), r = aRanks(), ri = aRankIx(), ms = aMentors();
+    var facLabel = f && f.custom ? (a.fam || '自訂家族') : a.fac;
+    var rank = ri >= 0 ? r[ri][0] : '';
+    var title = f && f.type === 'none' ? (id.id === 'mortal' ? '凡人' : id.name) : facLabel + rank;
+    if (cov) title = id.name + '・潛伏' + facLabel + rank + '（' + id.covertName + '）';
+    var stg = XX.ADV.STAGES[a.stage];
+    var items = [];
+    if (f && f.type === 'sect') items.push([facLabel + '腰牌', '雜物', '證明' + facLabel + rank + '身分的腰牌']);
+    else if (f && f.type === 'clan') items.push([facLabel + '信物', '雜物', '刻著' + facLabel + '家徽的玉牌']);
+    else if (f && f.type === 'org') items.push([facLabel + '憑證', '雜物', facLabel + '發給成員的憑證']);
+    if (id.id === 'demon') { items.push(['魔門令牌', '雜物', '藏好，被正道發現就是死罪']); if (cov) items.push(['偽造身分文牒', '雜物', '寫著另一個人的名字']); }
+    if (id.id === 'beast') items.push(['褪下的本相鱗羽', '材料', '化形時留下的東西，帶著你的妖氣']);
+    if (id.id === 'mortal' && f && f.type === 'none') items.push(['爺爺的舊玉佩', '雜物', '溫潤，摸起來總是暖的']);
+    if (a.gear >= 0) {
+      var gg = XX.ADV.GEAR_GRADE[a.gear], gt = XX.ADV.GEAR[a.gtype];
+      items.push([gg[0] + gt[0], '法器', '一階' + gg[0] + '法器', gg[2] + ' ' + gt[1] + ', xianxia magical artifact']);
+    }
+    var mentor = a.mentor >= 0 && ms[a.mentor] ? ms[a.mentor] : null;
+    if (mentor && mentor.custom) mentor = { name: a.mname, realm: mentor.realm, who: mentor.who };
+    var costTxt = [];
+    if (a.useEnemy && a.enemy) costTxt.push('被' + a.enemy + '追殺');
+    if (a.hurt) costTxt.push('身負重傷');
+    if (a.debt) costTxt.push('欠' + a.debt + '一筆債');
+    if (a.ill) costTxt.push('身有舊疾（壽元少二十年）');
+    var ev = a.ev === 'c' ? a.evText : (f ? f.events[a.ev] || f.events[0] : '');
+    return {
+      title: title, idName: id.name, facLabel: facLabel, rank: rank, covert: cov ? id.covertName : '', mentor: mentor,
+      enemy: a.useEnemy ? a.enemy : '', debt: a.debt, hurt: a.hurt, ill: a.ill, event: ev, costTxt: costTxt,
+      stage: stg[0], age: id.age + (id.mortal ? 0 : stg[3]), race: id.race, mortal: !!id.mortal,
+      stones: id.stones + a.spt * XX.ADV.STONE_PT, items: items, place: f ? f.place : ''
+    };
+  }
+  function finishAdv() {
+    var A = advBuild(), rt = aRoot(), a = cc.a;
+    S = E.create({ adv: A, name: cc.name, gender: cc.gender, root: rt, body: a.body, form: cc.form, look: cc.look, outfit: cc.outfit }, conv); S.uSeen = 0; RW.clear();
+    S.runSig = curRun;
+    delete $('modal').dataset.lock; closeModal();
+    save(); render();
+    var t = '【開局】我叫' + cc.name + '，' + cc.gender + '，' + A.age + '歲，身分：' + A.title + '。' +
+      (A.covert ? '我其實是' + A.idName + '，以「' + A.covert + '」的身分潛伏在' + A.facLabel + '，身分被識破就有殺身之禍。' : '') +
+      (A.mentor ? '師父：' + A.mentor.name + '（' + A.mentor.who + '，' + A.mentor.realm + '）。' : '') +
+      (A.race === '妖' ? '本相是' + cc.form + '，' : '') + (A.mortal ? '還是凡人，' : '修為' + XX.ADV.STAGES[a.stage][2] + '，') +
+      '靈根' + rt.type + '（' + rt.grade + '品），體質：' + a.body + '。' +
+      (A.costTxt.length ? '代價：' + A.costTxt.join('、') + '。' : '') +
+      (cc.look ? '外表：' + cc.look + '。' : '') + (cc.outfit ? '穿著：' + cc.outfit + '。' : '') +
+      '\n開局地點：' + (A.place || '由你安排') + '。請從這個開局寫起：' + A.event +
+      '\n（隨身物品、師父、仇家與債務已在面板上，不要再給一次；本回合 xxs 必須包含 me 事件，用英文寫我的外貌與穿著' + (A.mentor ? '；師父第一次出場時用 npc 事件補上 where、plan、look' : '') + '。）';
     post({ t: 'fill', text: t, send: true, keep: true });
   }
 

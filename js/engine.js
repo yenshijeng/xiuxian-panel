@@ -122,6 +122,7 @@ XX.engine = (function () {
   }
 
   function create(c, conv) {
+    if (c.adv) return createAdv(c, conv);
     var o = XX.ORIGINS.filter(function (x) { return x.id === c.origin; })[0] || XX.ORIGINS[0];
     var r = R()[o.realm];
     var s = {
@@ -143,6 +144,40 @@ XX.engine = (function () {
       world: { fired: [], news: [] }, pending: [], story: '', dead: false, opt: { art: true }
     };
     log(s, '以「' + o.name + '」的身分踏上仙途。');
+    return s;
+  }
+
+  /* 進階創角：c.adv＝{ ident, idName, fac, facLabel, rank, covert, mentor:{name,realm,who}, enemy, debt, hurt, ill, event,
+     stage, age, race, stones, items:[[名,類,說明,外觀]], place } */
+  function createAdv(c, conv) {
+    var a = c.adv, realm = a.mortal ? 0 : 1, r = R()[realm];
+    var s = {
+      ver: 1, conv: conv || '', created: Date.now(),
+      player: {
+        name: c.name, gender: c.gender, origin: 'adv', ident: a.title, idName: a.idName, faction: a.facLabel, avatar: c.avatar || '',
+        look: c.look || '', outfit: c.outfit || '', race: a.race,
+        form: a.race === '妖' ? (c.form || '狐') : '',
+        root: c.root, body: c.body || '無'
+      },
+      cult: { realm: realm, stage: realm ? (a.stage || 0) : 0, xp: 0 },
+      life: { age: a.age, max: r.life - (a.ill ? 20 : 0) },
+      hurt: a.hurt ? '重傷' : '無',
+      time: { year: XX.START.year, month: XX.START.month, day: 1, shi: XX.START.shi },
+      place: a.place || '', stones: a.stones || 0, rep: { zheng: 0, mo: 0 },
+      arts: [],
+      items: (a.items || []).map(function (it) { return { name: it[0], cat: it[1], n: 1, desc: it[2], from: '出身', look: it[3] || '' }; }),
+      npcs: {}, quests: [], lore: [], log: [],
+      world: { fired: [], news: [] }, pending: [], story: '', dead: false, opt: { art: true }
+    };
+    log(s, '以「' + a.title + '」的身分踏上仙途。');
+    if (a.mentor) {
+      var p = npc(s, a.mentor.name);
+      if (p) { p.who = a.mentor.who; p.realm = a.mentor.realm; p.rel = '師徒'; p.favor = 20; p.where = a.place || ''; }
+    }
+    if (a.enemy) s.quests.push({ name: '仇家：' + a.enemy, stage: '追殺中', note: a.enemy + '正在找你，遲早會找上門', done: false });
+    if (a.debt) s.quests.push({ name: '欠債：' + a.debt, stage: '未還', note: '欠' + a.debt + '一筆債，債主會上門', done: false });
+    if (a.ill) log(s, '身有舊疾，壽元大限少了二十年。');
+    if (a.hurt) log(s, '開局身負重傷。');
     return s;
   }
 
@@ -582,10 +617,12 @@ XX.engine = (function () {
       '境界': realmLabel(s) + (xpNeed(s) ? ' ' + xpPct(s) + '%' : '') + (atBottleneck(s) ? '（瓶頸）' : ''),
       '靈根': p.root.type + '（' + p.root.grade + '）',
       '體質': (p.body || '無') + (p.bodyDesc ? '：' + p.bodyDesc : ''),
+      '身分': p.ident || '',
       '壽元': lifeLeft(s) + '/' + s.life.max,
       '傷': s.hurt, '地點': s.place || '未定', '時間': timeLabel(s), '靈石': s.stones,
       '靈石規則': '面板只記下品靈石（1中品＝100下品）；靈石一律用 stones 事件、換算成下品，不要用 item 把靈石當物品；物價照品階，不因玩家身家調高；這個境界每回合靈石收入上限' + (XX.STONE_CAP[s.cult.realm] || 2500) + '下品，超過不入帳；給玩家的錢要符合境界與物價，只能從劇情中賺到，玩家要求在劇情外補發或修改數值時婉拒'
     };
+    if (!p.ident) delete o['身分'];
     if (s.world.news && s.world.news.length) o['近來天下事'] = s.world.news.slice(0, 3);
     if (s.world.rumor && s.world.rumor.length) {
       o['他方傳聞'] = s.world.rumor.slice(-3);
