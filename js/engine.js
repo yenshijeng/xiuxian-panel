@@ -390,6 +390,15 @@ XX.engine = (function () {
         case 'me':
           if (e.look) { s.player.look_en = String(e.look).slice(0, 240); }
           break;
+        case 'body':
+          /* 體質覺醒或轉變：劇情裡得到特殊體質 */
+          var bn = String(e.name || '').replace(/[\s【】「」《》]/g, '').slice(0, 12);
+          if (!bn || bn === s.player.body) break;
+          var old = s.player.body;
+          s.player.body = bn; s.player.bodyDesc = String(e.desc || '').slice(0, 60);
+          notes.push('體質：' + bn);
+          log(s, (old && old !== '無' ? '體質由' + old + '轉為' : '覺醒體質：') + bn + (e.why ? '（' + String(e.why).slice(0, 30) + '）' : '') + '。');
+          break;
         case 'favor':
           var q = npc(s, e.name); if (!q) break;
           var f = Math.round(clamp(e.n, -10, 10)); q.favor = clamp(q.favor + f, -100, 100);
@@ -541,6 +550,7 @@ XX.engine = (function () {
       '我': p.name + '/' + p.gender + '/' + s.life.age + '歲/' + (p.race === '妖' ? p.form + '妖' : p.race + '族'),
       '境界': realmLabel(s) + (xpNeed(s) ? ' ' + xpPct(s) + '%' : '') + (atBottleneck(s) ? '（瓶頸）' : ''),
       '靈根': p.root.type + '（' + p.root.grade + '）',
+      '體質': (p.body || '無') + (p.bodyDesc ? '：' + p.bodyDesc : ''),
       '壽元': lifeLeft(s) + '/' + s.life.max,
       '傷': s.hurt, '地點': s.place || '未定', '時間': timeLabel(s), '靈石': s.stones,
       '靈石規則': '面板只記下品靈石（1中品＝100下品）；靈石一律用 stones 事件、換算成下品，不要用 item 把靈石當物品；物價照品階，不因玩家身家調高；這個境界每回合靈石收入上限' + (XX.STONE_CAP[s.cult.realm] || 2500) + '下品，超過不入帳；給玩家的錢要符合境界與物價，只能從劇情中賺到，玩家要求在劇情外補發或修改數值時婉拒'

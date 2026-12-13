@@ -2,7 +2,7 @@
 (function () {
   var E = XX.engine, ST = XX.store;
   var DEMO = window.parent === window || /[?&]demo=1/.test(location.search);
-  var TAIL = '\n（以上是面板狀態，以此為準；時空列照抄時間與地點。這回合只要有花用或得到靈石物品、換地點、新人物登場、時間經過，就要在正文後輸出 xxs 區塊；同一回合有幾件事就依序列幾個事件，不要只記一件；有人物死亡，npc 事件一定要加 gone；已登記的人物有了新名字，npc 事件用新名字並加 was 寫舊名。）';
+  var TAIL = '\n（以上是面板狀態，以此為準；時空列照抄時間與地點。這回合只要有花用或得到靈石物品、換地點、新人物登場、時間經過，就要在正文後輸出 xxs 區塊；同一回合有幾件事就依序列幾個事件，不要只記一件；有人物死亡，npc 事件一定要加 gone；已登記的人物有了新名字，npc 事件用新名字並加 was 寫舊名；殺人、劫掠、行善、救人這類會傳出去的事送 rep，人物態度明顯改變送 favor；人物突破、晉升或跌境，用 npc 事件更新 realm；玩家得到特殊體質送 body。）';
   var S = null, conv = '', userCnt = 0, busy = false, hist = [], itemTab = '丹藥', turn = 0, recent = {};
   var $ = function (id) { return document.getElementById(id); };
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -273,7 +273,7 @@
     var kv = [
       ['靈根', p.root.type + '（' + p.root.grade + '）', 'root'],
       ['修種', p.race === '妖' ? '妖族・' + p.form : p.race + '族', ''],
-      ['體質', p.body, ''],
+      ['體質', p.body + (p.bodyDesc ? '：' + p.bodyDesc : ''), ''],
       ['傷勢', S.hurt, 'hurt'],
       ['聲望', '正 ' + S.rep.zheng + '／魔 ' + S.rep.mo, '']
     ];
@@ -315,7 +315,7 @@
         esc(v.desc || '') + (v.gone ? '<br>✝ ' + esc(v.gone) : '') +
         '<div class="npc-acts">' + (v.gone ? '<button data-nact="alive" data-n="' + esc(n) + '">其實還活著</button>' :
           '<button data-nact="dead" data-n="' + esc(n) + '">標記已故</button>' + (E.isExtra(S, n) ? '<button data-nact="back" data-n="' + esc(n) + '">移回清單</button>' : '<button data-nact="extra" data-n="' + esc(n) + '">移到路人</button>')) +
-          '<button data-nact="ren" data-n="' + esc(n) + '">改名／合併</button></div></div></details>';
+          '<button data-nact="ren" data-n="' + esc(n) + '">改名／合併</button><button data-nact="realm" data-n="' + esc(n) + '">修改境界</button></div></div></details>';
     }
     $('npcCount').textContent = all.length ? '（' + live.length + (extra.length ? '・路人' + extra.length : '') + (dead.length ? '・已故' + dead.length : '') + '）' : '';
     var openDead = $('npcDead') && $('npcDead').open, openExtra = $('npcExtra') && $('npcExtra').open;
@@ -395,6 +395,22 @@
       v.extra = 1; save(); render(); toast(n + ' 已移到路人');
     } else if (act === 'back') {
       delete v.extra; v.seen = S.tn || 0; save(); render(); toast(n + ' 移回清單');
+    } else if (act === 'realm') {
+      /* 劇情寫了突破但 AI 沒送 realm 時，玩家自己補；只開放境界 */
+      var opts = [];
+      XX.REALMS.forEach(function (r, i) { if (!i) opts.push(r.name); else for (var k = 0; k < r.stages; k++) opts.push(E.realmName(i, k)); });
+      modal('<h3>修改境界：' + esc(n) + '</h3><p class="small">劇情裡這個人已經突破或跌境、人物欄卻沒更新時用。改完會通知 AI 以此為準。</p>' +
+        '<div class="fld"><label>境界</label><input id="nrIn" maxlength="20" list="nrList" value="' + esc(v.realm || '') + '" placeholder="例如：金丹初期"><datalist id="nrList">' + opts.map(function (x) { return '<option value="' + esc(x) + '">'; }).join('') + '</datalist></div>' +
+        '<div class="nav"><button class="btn" data-a="close">取消</button><button class="btn pri" id="nrGo">確定</button></div>');
+      $('nrIn').focus();
+      $('nrGo').onclick = function () {
+        var to = ($('nrIn').value || '').trim().slice(0, 20);
+        if (!to || to === v.realm) { closeModal(); return; }
+        var was = v.realm || '不明'; v.realm = to; S.seq = (S.seq || 0) + 1; v.upd = S.seq;
+        E.log(S, '（手動修正）' + n + '的境界：' + was + '→' + to + '。');
+        fix('玩家更正：' + n + '的境界現在是' + to + '，之後以此為準');
+        save(); render(); closeModal(); toast(n + ' 境界改為 ' + to);
+      };
     } else if (act === 'ren') {
       /* 改名／合併：劇情裡取了名字、或 AI 用新名字另建了一筆時用 */
       var others = Object.keys(S.npcs).filter(function (x) { return x !== n; });
