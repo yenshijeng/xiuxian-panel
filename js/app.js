@@ -1215,7 +1215,7 @@
       (o.race === '妖' ? '本相是' + cc.form + '，' : '') + '靈根' + cc.root.type + '（' + cc.root.grade + '品），體質：' + cc.body + '。' +
       (cc.look ? '外表：' + cc.look + '。' : '') + (cc.outfit ? '穿著：' + cc.outfit + '。' : '') +
       '\n請從這個開局寫起：' + o.hook +
-      '\n（隨身物品已在面板上，不要再給一次；本回合 xxs 必須包含 me 事件，用英文寫我的外貌與穿著。）';
+      '\n（隨身物品' + (o.arts && o.arts.length ? '與功法' : '') + '已在面板上，不要再給一次；本回合 xxs 必須包含 me 事件，用英文寫我的外貌與穿著。）';
     post({ t: 'fill', text: t, send: true, keep: true });
   }
 
@@ -1320,6 +1320,7 @@
         '<tr><th>代價</th><td>' + (A.costTxt.join('、') || '無') + '</td></tr>' +
         '<tr><th>' + (A.race === '妖' ? '本相／血脈' : '靈根') + '</th><td>' + (A.race === '妖' ? cc.form + '／' : '') + rt2.type + '・' + rt2.grade + '品</td></tr>' +
         '<tr><th>體質</th><td>' + a.body + '</td></tr><tr><th>境界</th><td>' + (A.mortal ? '凡人' : XX.ADV.STAGES[a.stage][2]) + '・靈石 ' + A.stones + '</td></tr>' +
+        '<tr><th>功法</th><td>' + (A.arts.map(function (x) { return esc(x[0]) + '（' + x[1] + '階' + x[2] + '）'; }).join('、') || '無') + '</td></tr>' +
         '<tr><th>物品</th><td>' + (A.items.map(function (x) { return esc(x[0]); }).join('、') || '無') + '</td></tr>' +
         '<tr><th>開局</th><td>' + esc(A.event) + '</td></tr></table>' + (left < 0 ? '<p class="advpts bad">點數不夠，請回前面調整。</p>' : '');
     }
@@ -1418,11 +1419,22 @@
     if (a.debt) costTxt.push('欠' + a.debt + '一筆債');
     if (a.ill) costTxt.push('身有舊疾（壽元少二十年）');
     var ev = a.ev === 'c' ? a.evText : (f ? f.events[a.ev] || f.events[0] : '');
+    /* 開局功法（規則見 adv.js 的 COVERT_ART 註解） */
+    var arts = [];
+    if (f && f.arts) {
+      var nm = function (x) { return x.replace(/\{家\}/g, facLabel); };
+      var rc = ri >= 0 ? r[ri][1] : 0, ranked = f.type === 'sect' || f.type === 'clan';
+      if (ranked && rc >= 4 && f.arts[2]) arts.push([nm(f.arts[2]), '玄', '主修', facLabel + '真傳功法']);
+      else arts.push([nm(f.arts[0]), '黃', '主修', facLabel + '入門功法']);
+      if (!ranked || rc >= 2) arts.push([nm(f.arts[1]), '黃', '術法', facLabel + '基礎術法']);
+    }
+    if (cov && XX.ADV.COVERT_ART[id.id] && !arts.some(function (x) { return x[0] === XX.ADV.COVERT_ART[id.id][0]; }))
+      arts.push([XX.ADV.COVERT_ART[id.id][0], '黃', '術法', XX.ADV.COVERT_ART[id.id][1]]);
     return {
       title: title, idName: id.name, facLabel: facLabel, rank: rank, covert: cov ? id.covertName : '', mentor: mentor,
       enemy: a.useEnemy ? a.enemy : '', debt: a.debt, hurt: a.hurt, ill: a.ill, event: ev, costTxt: costTxt,
       stage: stg[0], age: id.age + (id.mortal ? 0 : stg[3]), race: id.race, mortal: !!id.mortal,
-      stones: id.stones + a.spt * XX.ADV.STONE_PT, items: items, place: f ? f.place : ''
+      stones: id.stones + a.spt * XX.ADV.STONE_PT, items: items, arts: arts, place: f ? f.place : ''
     };
   }
   function finishAdv() {
@@ -1439,7 +1451,7 @@
       (A.costTxt.length ? '代價：' + A.costTxt.join('、') + '。' : '') +
       (cc.look ? '外表：' + cc.look + '。' : '') + (cc.outfit ? '穿著：' + cc.outfit + '。' : '') +
       '\n開局地點：' + (A.place || '由你安排') + '。請從這個開局寫起：' + A.event +
-      '\n（隨身物品、師父、仇家與債務已在面板上，不要再給一次；本回合 xxs 必須包含 me 事件，用英文寫我的外貌與穿著' + (A.mentor ? '；師父第一次出場時用 npc 事件補上 where、plan、look' : '') + '。）';
+      '\n（隨身物品、功法、師父、仇家與債務已在面板上，不要再給一次；本回合 xxs 必須包含 me 事件，用英文寫我的外貌與穿著' + (A.mentor ? '；師父第一次出場時用 npc 事件補上 where、plan、look' : '') + '。）';
     post({ t: 'fill', text: t, send: true, keep: true });
   }
 

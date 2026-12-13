@@ -138,7 +138,7 @@ XX.engine = (function () {
       hurt: '無',
       time: { year: XX.START.year, month: XX.START.month, day: 1, shi: XX.START.shi },
       place: '', stones: o.stones, rep: { zheng: 0, mo: 0 },
-      arts: [],
+      arts: (o.arts || []).map(artRec),
       items: o.items.map(function (it) { return { name: it[0], cat: it[1], n: 1, desc: it[2], from: '出身', look: it[3] || '' }; }),
       npcs: {}, quests: [], lore: [], log: [],
       world: { fired: [], news: [] }, pending: [], story: '', dead: false, opt: { art: true }
@@ -149,6 +149,7 @@ XX.engine = (function () {
 
   /* 進階創角：c.adv＝{ ident, idName, fac, facLabel, rank, covert, mentor:{name,realm,who}, enemy, debt, hurt, ill, event,
      stage, age, race, stones, items:[[名,類,說明,外觀]], place } */
+  function artRec(x) { return { name: x[0], grade: x[1] || '黃', kind: x[2] || '主修', desc: x[3] || '', from: '出身' }; }
   function createAdv(c, conv) {
     var a = c.adv, realm = a.mortal ? 0 : 1, r = R()[realm];
     var s = {
@@ -164,7 +165,7 @@ XX.engine = (function () {
       hurt: a.hurt ? '重傷' : '無',
       time: { year: XX.START.year, month: XX.START.month, day: 1, shi: XX.START.shi },
       place: a.place || '', stones: a.stones || 0, rep: { zheng: 0, mo: 0 },
-      arts: [],
+      arts: (a.arts || []).map(artRec),
       items: (a.items || []).map(function (it) { return { name: it[0], cat: it[1], n: 1, desc: it[2], from: '出身', look: it[3] || '' }; }),
       npcs: {}, quests: [], lore: [], log: [],
       world: { fired: [], news: [] }, pending: [], story: '', dead: false, opt: { art: true }
