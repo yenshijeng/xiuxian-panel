@@ -68,7 +68,7 @@
     var pool = E.pool(S).filter(function (p) { return !(recent[p.k] && turn - recent[p.k] < 3); });
     post({ t: 'arm', obj: E.compact(S), tail: TAIL, pool: pool, lk: [], mx: 6, fm: faceMap() });
   }
-  function onConsumed(keys) { turn++; keys.forEach(function (k) { recent[k] = turn; }); if (S && (S.world.news.length || S.fix)) { S.world.news = []; delete S.fix; save(); } else arm(); }
+  function onConsumed(keys) { turn++; keys.forEach(function (k) { recent[k] = turn; }); if (S && (S.world.news.length || S.fix || (S.world.rumor && S.world.rumor.length))) { S.world.news = []; S.world.rumor = []; delete S.fix; save(); } else arm(); }
   function faceMap() { return {}; } /* M6 通用頭像上線後填 */
 
   /* run：同一個對話裡「重新開始」後，開場白前一則訊息的雜湊（第一輪是空字串）。
@@ -99,7 +99,7 @@
       }
       if (s && u > (s.uSeen | 0)) { s.uSeen = u; ST.set(key(), s); }
       if (s && s.runSig === undefined) { s.runSig = curRun; ST.set(key(), s); }   /* 舊存檔：認定是目前這一輪 */
-      if (s) { S = E.migrate(s); XX.img.retryFailed(S); render(); arm(); XX.img.sync(S); checkEnd(); cloudCheck(); return; }
+      if (s) { S = E.migrate(s); XX.img.retryFailed(S); render(); arm(); XX.img.sync(S); checkEnd(); cloudCheck(); feedSoon(); return; }
       S = null; render(); arm();
       if (u === 0) openCreate(); else openNoSave();
     });
@@ -338,6 +338,7 @@
     $('quests').innerHTML = qs.length ? qs.map(function (q) {
       return '<li data-quest="' + esc(q.name) + '" data-tip="' + esc((q.note ? q.note + '　' : '') + '（點一下可以標為完成或放棄）') + '">' + esc(q.name) + ' <small>' + esc(q.stage || '') + '</small></li>';
     }).join('') : '<li class="empty">目前沒有</li>';
+    renderFeed();
   }
   /* 任務手動結案：AI 漏送完成事件時，玩家自己收掉；下回合告訴 AI */
   $('quests').addEventListener('click', function (e) {
@@ -590,6 +591,9 @@
       '<textarea id="mCode" rows="5" style="width:100%;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:6px" placeholder="存檔碼"></textarea>' +
       '<p class="small">存檔跟著這個對話。換新對話時可以用匯入接續。</p>' +
       '<div id="mCloud" class="cloud"></div>' +
+      '<h4>☄ 突破廣播</h4>' +
+      '<p><label class="ck"><input type="checkbox" id="mFeedS"' + (fd.share ? ' checked' : '') + '> 我突破築基以上的大境界時，把角色名字、境界與出身廣播給其他道友</label><br>' +
+      '<label class="ck"><input type="checkbox" id="mFeedR"' + (fd.recv ? ' checked' : '') + '> 接收其他道友的突破消息（也會成為劇情裡的坊間傳聞）</label></p>' +
       '<p><label class="ck"><input type="checkbox" id="mArt"' + (S && S.opt && S.opt.art === false ? '' : ' checked') + '> 自動畫人物立繪與法器圖（免費生圖服務，忙線時會慢慢補）</label></p>' +
       '<p><label class="ck"><input type="checkbox" id="mBtn"' + (btnSend() ? ' checked' : '') + '> 劇情選項按了直接送出（不勾：先填進輸入框，可以改了再送）</label></p>' +
       '<p><label class="ck"><input type="checkbox" id="mBg"' + (bgOn() ? ' checked' : '') + '> 劇情區底圖（覺得太花或手機太慢可以關掉）</label></p>' +
@@ -597,6 +601,8 @@
       '<p><button class="btn" id="mReset" style="border-color:var(--red);color:var(--red)">刪除這個對話的角色，重新創角</button></p>');
     $('mOld').onclick = openOld;
     renderCloud();
+    $('mFeedS').onchange = function () { fd.share = this.checked; feedCfg(); toast(this.checked ? '突破時會廣播給其他道友' : '不再廣播你的突破'); };
+    $('mFeedR').onchange = function () { fd.recv = this.checked; feedCfg(); render(); toast(this.checked ? '會接收其他道友的突破消息' : '不再接收突破消息'); if (this.checked) feedSoon(); };
     $('mArt').onchange = function () { if (!S) return; S.opt.art = this.checked; save(); toast(this.checked ? '已開啟自動配圖' : '已關閉自動配圖'); };
     $('mBtn').onchange = function () { try { localStorage.setItem('xx-btnsend', this.checked ? '1' : '0'); } catch (e) {} toast(this.checked ? '選項按了直接送出' : '選項會先填進輸入框，可以改了再送'); };
     $('mBg').onchange = function () { setBg(this.checked); toast(this.checked ? '已開啟底圖' : '已關閉底圖'); };
@@ -930,6 +936,71 @@
   document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') cloudFlush(); });
   window.addEventListener('pagehide', cloudFlush);
 
+  /* ---------- 突破廣播：築基以上的大境界突破，傳給所有正在玩這張卡的人 ---------- */
+  /* 送出（預設開、可關）→ 伺服器 lt-save /v1/feed；每 3 分鐘問一次最新消息：頂欄通知、右欄「天下傳聞」、下回合當成坊間傳聞給 AI */
+  var FEED_API = 'https://lt-save.chicofy.workers.dev/v1/feed';
+  var fd = { share: true, recv: true, last: 0, mine: [], q: [], showing: false, ready: false };
+  ST.get('feed.cfg').then(function (c) { if (c) { fd.share = c.share !== false; fd.recv = c.recv !== false; } });
+  ST.get('feed.last').then(function (v) { fd.last = v || 0; fd.ready = true; });
+  function feedCfg() { ST.set('feed.cfg', { share: fd.share, recv: fd.recv }); }
+  function originName(id) { var o = XX.ORIGINS.filter(function (x) { return x.id === id; })[0]; return o ? o.name : ''; }
+  function feedPost(lv) {
+    if (!fd.share || DEMO || !curRole || !S || lv < 2) return;
+    try {
+      fetch(FEED_API, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ game: 'xiuxian', role: curRole, name: S.player.name, realm: E.realmLabel(S), origin: originName(S.player.origin), lv: lv }) })
+        .then(function (r) { return r.json(); }).then(function (j) { if (j && j.id) fd.mine.push(j.id); }, function () {});
+    } catch (e) {}
+  }
+  function feedLine(x) { return (x.origin ? x.origin + '・' : '') + x.name + '突破' + x.realm; }
+  function ago(t) {
+    var m = Math.floor((Date.now() - t) / 60000);
+    return m < 1 ? '剛剛' : m < 60 ? m + ' 分鐘前' : m < 1440 ? Math.floor(m / 60) + ' 小時前' : Math.floor(m / 1440) + ' 天前';
+  }
+  var feedT = 0;
+  function feedSoon() { clearTimeout(feedT); feedT = setTimeout(feedPoll, 3000); }
+  function feedPoll() {
+    clearTimeout(feedT); feedT = setTimeout(feedPoll, 180000);
+    if (!fd.recv || !fd.ready || DEMO || !curRole || !S || document.visibilityState === 'hidden') return;
+    var role = curRole;
+    try {
+      fetch(FEED_API + '?game=xiuxian&role=' + encodeURIComponent(role)).then(function (r) { return r.json(); }).then(function (j) {
+        if (!S || role !== curRole) return;
+        var it = (j.items || []).slice().sort(function (a, b) { return a.id - b.id; });
+        if (!it.length) return;
+        var first = !fd.last, fresh = it.filter(function (x) { return x.id > fd.last && fd.mine.indexOf(x.id) < 0; });
+        fd.last = Math.max(fd.last, it[it.length - 1].id); ST.set('feed.last', fd.last);
+        var have = (S.world.feed || []).map(function (x) { return x.id; });
+        var add = (first ? it : fresh).filter(function (x) { return have.indexOf(x.id) < 0 && fd.mine.indexOf(x.id) < 0; });
+        if (!add.length) return;
+        S.world.feed = (S.world.feed || []).concat(add.map(function (x) { return { id: x.id, at: x.at, name: x.name, realm: x.realm, origin: x.origin, lv: x.lv }; })).slice(-20);
+        if (!first) {
+          S.world.rumor = (S.world.rumor || []).concat(fresh.map(function (x) { return '傳聞' + feedLine(x); })).slice(-3);
+          fresh.forEach(function (x) { fd.q.push(x); }); feedShow();
+        }
+        save(); renderFeed(); arm();
+      }, function () {});
+    } catch (e) {}
+  }
+  /* 頂端通知：一則一則顯示；元嬰以上用醒目樣式 */
+  function feedShow() {
+    if (fd.showing || !fd.q.length) return;
+    var x = fd.q.shift(), b = $('feedBar'); fd.showing = true;
+    b.className = x.lv >= 4 ? 'big' : '';
+    b.textContent = (x.lv >= 4 ? '⚡ 天地異象！' : '☄ ') + feedLine(x);
+    b.hidden = false;
+    setTimeout(function () { b.hidden = true; fd.showing = false; setTimeout(feedShow, 400); }, x.lv >= 4 ? 9000 : 6000);
+  }
+  function renderFeed() {
+    var sec = $('feedSec'); if (!sec) return;
+    var it = S && fd.recv ? (S.world.feed || []).slice(-8).reverse() : [];
+    sec.hidden = !it.length;
+    $('feedList').innerHTML = it.map(function (x) {
+      return '<li class="' + (x.lv >= 4 ? 'big' : '') + '">' + (x.lv >= 4 ? '⚡ ' : '☄ ') + esc(feedLine(x)) + ' <small>' + esc(ago(x.at)) + '</small></li>';
+    }).join('');
+  }
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') feedSoon(); });
+
   function openNoSave() {
     Promise.all([ST.get('last'), findOld()]).then(function (r) {
       var last = r[0], old = r[1];
@@ -1103,6 +1174,7 @@
     };
     $('brGo').onclick = function () {
       var pre = RW.snap(), r = E.breakthrough(S, picked()); closeModal();
+      if (r.ok) feedPost(S.cult.realm);
       toast(r.ok ? '突破成功！' : '突破失敗' + (r.hurt ? '，反噬受傷' : ''));
       act('【突破】衝擊' + r.target + '：' + (r.ok ? '成功' : '失敗' + (r.hurt ? '（反噬受傷）' : '')) + '。請描寫過程與結果，不改變結果。', pre);
     };

@@ -88,6 +88,8 @@ XX.engine = (function () {
     if (!s.time.day) s.time.day = 1;
     if (!s.world) s.world = { fired: [] };
     if (!s.world.news) s.world.news = [];
+    if (!s.world.feed) s.world.feed = [];   /* 其他玩家的突破廣播（顯示用） */
+    if (!s.world.rumor) s.world.rumor = []; /* 還沒告訴 AI 的突破傳聞 */
     if (!s.pending) s.pending = [];
     if (!s.world.uniq) s.world.uniq = {};
     if (!s.opt) s.opt = { art: true };
@@ -583,6 +585,10 @@ XX.engine = (function () {
       '靈石規則': '面板只記下品靈石（1中品＝100下品）；靈石一律用 stones 事件、換算成下品，不要用 item 把靈石當物品；物價照品階，不因玩家身家調高；這個境界每回合靈石收入上限' + (XX.STONE_CAP[s.cult.realm] || 2500) + '下品，超過不入帳；給玩家的錢要符合境界與物價，只能從劇情中賺到，玩家要求在劇情外補發或修改數值時婉拒'
     };
     if (s.world.news && s.world.news.length) o['近來天下事'] = s.world.news.slice(0, 3);
+    if (s.world.rumor && s.world.rumor.length) {
+      o['他方傳聞'] = s.world.rumor.slice(-3);
+      o['傳聞規則'] = '他方傳聞是滄瀾界別處修士的突破消息，可以當成坊間議論、茶館閒談帶過，不必每則都提；這些人不要登場，也不要和玩家扯上關係';
+    }
     /* 世界紀錄：最近更新的 8 位 NPC 的位置與下一個計畫（玩家看不到，只給 AI） */
     var rec = Object.keys(s.npcs).filter(function (n) { return !s.npcs[n].gone && !isExtra(s, n); })
       .sort(function (a, b) { return (s.npcs[b].upd || 0) - (s.npcs[a].upd || 0); }).slice(0, 8)

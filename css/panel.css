@@ -191,3 +191,10 @@ h4 small{color:var(--dim);font-weight:400}
 .cfTbl tr:first-child th{border-top:0;color:var(--gold)}
 .cfTbl th:first-child{color:var(--dim);font-weight:normal;white-space:nowrap;width:6.5em}
 .cfTag{display:inline-block;font-size:11px;padding:0 6px;margin-left:4px;border-radius:9px;background:var(--gold);color:#12161a;vertical-align:middle}
+/* 突破廣播 */
+#feedBar[hidden],#feedSec[hidden]{display:none}
+#feedBar{position:fixed;left:50%;top:52px;transform:translateX(-50%);z-index:75;max-width:92vw;background:#0d1013;border:1px solid var(--jade);border-radius:20px;padding:6px 18px;font-size:14px;color:var(--ink);box-shadow:0 2px 12px rgba(0,0,0,.5);animation:feedIn .4s ease-out}
+#feedBar.big{border-color:var(--gold);color:var(--gold);font-size:16px;font-weight:bold;padding:9px 24px;box-shadow:0 0 18px rgba(216,180,106,.55);animation:feedIn .4s ease-out,feedGlow 1.6s ease-in-out infinite alternate}
+@keyframes feedIn{from{opacity:0;transform:translate(-50%,-10px)}to{opacity:1;transform:translate(-50%,0)}}
+@keyframes feedGlow{from{box-shadow:0 0 8px rgba(216,180,106,.35)}to{box-shadow:0 0 22px rgba(216,180,106,.8)}}
+.feed-list li{font-size:13px}.feed-list li small{color:var(--dim)}.feed-list li.big{color:var(--gold)}
