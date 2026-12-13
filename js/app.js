@@ -1289,7 +1289,7 @@
       var evs = f ? f.events : [];
       if (aCovert()) h += '<p class="small">你以' + id.name + '的身分潛伏在' + esc(a.fac) + '（' + id.covertName + '）。</p>';
       h += '<div class="fld"><label>開局事件</label><div class="chips col">' + evs.map(function (e, i) { return chip('aev', i, a.ev === i, esc(e)); }).join('') + chip('aev', 'c', a.ev === 'c', '自己寫一句') + '</div></div>';
-      if (a.ev === 'c') h += '<div class="fld"><input id="aEvText" maxlength="60" value="' + esc(a.evText) + '" placeholder="例如：師父閉關前把一封信交給我，要我十年後才拆"></div>';
+      if (a.ev === 'c') h += '<div class="fld"><textarea id="aEvText" maxlength="150" rows="3" style="width:100%;box-sizing:border-box;resize:vertical" placeholder="最多 150 字。例如：師父閉關前把一封信交給我，要我十年後才拆">' + esc(a.evText) + '</textarea></div>';
     } else if (st === 6) {
       if (id.race === '妖') h += '<div class="fld"><label>本相</label><div class="chips">' + XX.BEAST_FORMS.map(function (x) { return chip('f', x, cc.form === x, x); }).join('') + '</div></div>';
       var rt = aRoot(), g = XX.ROOT_GRADES.filter(function (x) { return x.g === rt.grade; })[0];
@@ -1335,7 +1335,7 @@
     if ((v = $('aEn'))) { a.useEnemy = v.checked; a.enemy = $('aEnemy').value.trim().slice(0, 12); }
     if ((v = $('aHurt'))) a.hurt = v.checked;
     if ((v = $('aIll'))) a.ill = v.checked;
-    if ((v = $('aEvText'))) a.evText = v.value.trim().slice(0, 60);
+    if ((v = $('aEvText'))) a.evText = v.value.trim().slice(0, 150);
     if ((v = $('aBody'))) a.body = v.value;
     keep();
   }
