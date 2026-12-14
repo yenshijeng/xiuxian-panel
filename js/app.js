@@ -141,6 +141,7 @@
     if ((S.evd || []).indexOf(d.id) >= 0) { post({ t: 'ingested', id: d.id, status: 'ok' }); return; }
     RW.beforeEvents({ id: d.id, pu: d.pu });
     var r = E.apply(S, j.events);
+    if (window.XXMusic) XXMusic.fromEvents(j.events);
     S.evd = (S.evd || []).concat(d.id).slice(-40);
     save(); render();
     post({ t: 'ingested', id: d.id, status: 'ok', msg: r.msg });
@@ -514,6 +515,7 @@
     if (act === 'close') { if (!$('modal').dataset.lock) closeModal(); }
     else if (act === 'min') post({ t: 'min' });
     else if (act === 'menu') openMenu();
+    else if (act === 'music') { if (window.XXMusic) toast(XXMusic.toggle() ? '背景音樂已開啟' : '背景音樂已關閉'); }
     else if (act === 'cloud') { if (cs.st === 'conflict') openConflict(); else openMenu(); }
     else if (act === 'lore') {   /* 新的（或剛更新的）排最上面，沒看過的標「新」 */
       var ls = S ? S.lore.map(function (l, i) { return { l: l, u: l.upd || i }; }).sort(function (x, y) { return y.u - x.u; }).map(function (x) { return x.l; }) : [];
@@ -688,9 +690,11 @@
           BG_GROUPS.map(function (g) { return '<optgroup label="固定：' + g[0] + '">' + g[1].map(function (k) { return op('pick:' + k, BG_NAME[k]); }).join('') + '</optgroup>'; }).join('') +
           op('0', '關閉');
       })() + '</select> <span class="small" id="mBgNow">' + (bgMode() === 'off' ? '' : '目前：' + esc(bgLabel())) + '</span><br><span class="small">覺得太花或手機太慢可以關掉。</span></p>' +
+      '<p>背景音樂：<label class="ck"><input type="checkbox" id="mMus"' + (window.XXMusic && XXMusic.cfg.on ? ' checked' : '') + '> 開啟</label> 音量 <input type="range" id="mMusV" min="0" max="100" value="' + Math.round((window.XXMusic ? XXMusic.cfg.vol : 0.5) * 100) + '" style="vertical-align:middle"><br><span class="small">平時播平靜或中段，受傷或突破時換成較緊張的曲子。預設關閉。</span></p>' +
       '<p><button class="btn" id="mOld">找回先前的角色</button></p>' +
       '<p><button class="btn" id="mReset" style="border-color:var(--red);color:var(--red)">刪除這個對話的角色，重新創角</button></p>');
     $('mOld').onclick = openOld;
+    if (window.XXMusic) { $('mMus').onchange = function () { XXMusic.setOn(this.checked); }; $('mMusV').oninput = function () { XXMusic.setVol(this.value / 100); }; }
     renderCloud();
     $('mFeedS').onchange = function () { fd.share = this.checked; feedCfg(); toast(this.checked ? '突破時會廣播給其他道友' : '不再廣播你的突破'); };
     $('mFeedR').onchange = function () { fd.recv = this.checked; feedCfg(); render(); toast(this.checked ? '會接收其他道友的突破消息' : '不再接收突破消息'); if (this.checked) feedSoon(); };
@@ -1517,6 +1521,7 @@
       var pre = RW.snap(), r = E.breakthrough(S, picked()); closeModal();
       if (r.ok) feedPost(S.cult.realm);
       toast(r.ok ? '突破成功！' : '突破失敗' + (r.hurt ? '，反噬受傷' : ''));
+      if (window.XXMusic) XXMusic.mood('battle2');
       act('【突破】衝擊' + r.target + '：' + (r.ok ? '成功' : '失敗' + (r.hurt ? '（反噬受傷）' : '')) + '。請描寫過程與結果，不改變結果。', pre);
     };
   }
