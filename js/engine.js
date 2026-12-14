@@ -144,11 +144,20 @@ XX.engine = (function () {
       world: { fired: [], news: [] }, pending: [], story: '', dead: false, opt: { art: true }
     };
     log(s, '以「' + o.name + '」的身分踏上仙途。');
+    addRels(s, c.rels);
     return s;
   }
 
   /* 進階創角：c.adv＝{ ident, idName, fac, facLabel, rank, covert, mentor:{name,realm,who}, enemy, debt, hurt, ill, event,
      stage, age, race, stones, items:[[名,類,說明,外觀]], place } */
+  /* 開局親友：[{ name, tie, note }]，依 XX.TIES 給初始好感與關係 */
+  function addRels(s, rels) {
+    (rels || []).forEach(function (r) {
+      var t = XX.TIES[r.tie]; if (!r.name || !t || s.npcs[r.name]) return;
+      var p = npc(s, r.name); if (!p) return;
+      p.tie = r.tie; p.favor = t[0]; p.rel = t[1]; p.who = '待補'; p.desc = r.note || ''; p.where = s.place || '';
+    });
+  }
   function artRec(x) { return { name: x[0], grade: x[1] || '黃', kind: x[2] || '主修', desc: x[3] || '', from: '出身' }; }
   function createAdv(c, conv) {
     var a = c.adv, realm = a.mortal ? 0 : 1, r = R()[realm];
@@ -175,6 +184,7 @@ XX.engine = (function () {
       var p = npc(s, a.mentor.name);
       if (p) { p.who = a.mentor.who; p.realm = a.mentor.realm; p.rel = '師徒'; p.favor = 20; p.where = a.place || ''; }
     }
+    addRels(s, c.rels);
     if (a.enemy) s.quests.push({ name: '仇家：' + a.enemy, stage: '追殺中', note: a.enemy + '正在找你，遲早會找上門', done: false });
     if (a.debt) s.quests.push({ name: '欠債：' + a.debt, stage: '未還', note: '欠' + a.debt + '一筆債，債主會上門', done: false });
     if (a.ill) log(s, '身有舊疾，壽元大限少了二十年。');
@@ -465,6 +475,10 @@ XX.engine = (function () {
           break;
         case 'favor':
           var q = npc(s, e.name); if (!q) break;
+          if (q.favorAsk && e.init != null && isFinite(e.init)) {   /* 補登親友後，AI 給一次初始好感 */
+            q.favor = clamp(Math.round(e.init), -60, 60); delete q.favorAsk;
+            notes.push(e.name + '好感' + q.favor); break;
+          }
           var f = Math.round(clamp(e.n, -10, 10)); q.favor = clamp(q.favor + f, -100, 100);
           if (f) notes.push(e.name + '好感' + (f > 0 ? '+' : '') + f);
           break;
@@ -659,7 +673,7 @@ XX.engine = (function () {
     var out = [];
     Object.keys(s.npcs).forEach(function (n) {
       var v = s.npcs[n];
-      out.push({ a: [n].concat(v.aka || []), c: '相關人物', k: 'npc:' + n, l: n + (v.aka && v.aka.length ? '（曾用名' + v.aka.join('、') + '）' : '') + '：' + [v.who, v.realm, v.rel, '好感' + v.favor, v.desc].filter(Boolean).join('，') });
+      out.push({ a: [n].concat(v.aka || []), c: '相關人物', k: 'npc:' + n, l: n + (v.aka && v.aka.length ? '（曾用名' + v.aka.join('、') + '）' : '') + '：' + [v.tie ? '玩家的' + v.tie : '', v.who, v.realm, v.rel, '好感' + v.favor, v.desc].filter(Boolean).join('，') });
     });
     s.items.forEach(function (it) {
       out.push({ a: [it.name], c: '相關物品', k: 'item:' + it.name, l: it.name + '×' + it.n + '（' + it.cat + '）' + (it.desc ? '：' + it.desc : '') });

@@ -311,7 +311,7 @@
     function npcRow(n) {
       var v = S.npcs[n], c = XX.REL[v.rel] || '#8a8f98';
       return '<details class="npc' + (v.gone ? ' gone' : '') + '" style="border-left-color:' + c + '"><summary>' + face(n) +
-        '<span class="nm"><b>' + esc(n) + '</b><small>' + esc([v.who, v.realm].filter(Boolean).join('・')) + '</small></span>' +
+        '<span class="nm"><b>' + esc(n) + '</b><small>' + esc([v.tie, v.who, v.realm].filter(Boolean).join('・')) + '</small></span>' +
         '<span class="fv" style="color:' + c + '">' + (v.gone ? '✝' : esc(v.rel || '陌生') + ' ' + (v.favor | 0)) + '</span></summary>' +
         '<div class="bd">' + (npcPic(n, v) ? '<img class="npc-pic" src="' + esc(npcPic(n, v)) + '" data-zoom="' + esc(npcPic(n, v)) + '" alt="">' : '') +
         (v.aka && v.aka.length ? '<small>曾用名：' + esc(v.aka.join('、')) + '</small><br>' : '') +
@@ -364,15 +364,20 @@
     if (!S) return;
     modal('<h3>＋補登人物</h3><p class="small">劇情裡已經出場、但人物欄沒有的人。面板會先建檔，下回合請 AI 補上身分、境界、外貌與行程。</p>' +
       '<div class="fld"><label>名字（照劇情裡的寫法）</label><input id="naName" maxlength="12" placeholder="例如：林書瑤"></div>' +
+      '<div class="fld"><label>跟你的關係（選填）</label><select id="naTie"><option value="">不指定</option>' + Object.keys(XX.TIES).map(function (t) { return '<option>' + t + '</option>'; }).join('') + '</select>' +
+      '<p class="small">選了關係，好感會請 AI 依劇情給一個初始值。</p></div>' +
       '<div class="nav"><button class="btn" data-a="close">取消</button><button class="btn pri" id="naGo">補登</button></div>');
     $('naName').focus();
     $('naGo').onclick = function () {
       var n = ($('naName').value || '').replace(/[\s【】「」]/g, '').slice(0, 12);
       if (!n) { toast('請輸入名字'); return; }
-      var had = !!S.npcs[n];
+      var had = !!S.npcs[n], tie = $('naTie').value, T = XX.TIES[tie];
       if (!had) S.npcs[n] = { who: '待補', realm: '', where: S.place || '', favor: 0, rel: '陌生', avatar: '', desc: '', met: E.timeLabel(S), seen: S.tn || 0 };
       else { delete S.npcs[n].gone; delete S.npcs[n].extra; S.npcs[n].seen = S.tn || 0; }
-      S.fix = (S.fix ? S.fix + '；' : '') + '玩家補登人物：「' + n + '」已經在劇情中出場，但面板沒有完整資料；這回合請在 xxs 區塊送一筆 npc 事件補齊（name、who、realm、where、plan、desc、sex、race、look），之後這個人物有變化也要照常回報';
+      var q = S.npcs[n];
+      if (T) { q.tie = tie; if (!q.rel || q.rel === '陌生') q.rel = T[1]; q.favorAsk = 1; }
+      S.fix = (S.fix ? S.fix + '；' : '') + '玩家補登人物：「' + n + '」' + (T ? '是玩家的' + tie + '，' : '') + '已經在劇情中出場，但面板沒有完整資料；這回合請在 xxs 區塊送一筆 npc 事件補齊（name、who、realm、where、plan、desc、sex、race、look）' +
+        (T ? '，並依劇情送一筆 {"type":"favor","name":"' + n + '","init":初始好感} 設定初始好感（-60～60，例如感情好的父母約 40，關係冷淡約 0）' : '') + '，之後這個人物有變化也要照常回報';
       E.log(S, '補登人物：' + n + '（手動）'); save(); render(); closeModal();
       toast(had ? n + ' 已在清單上，下回合請 AI 補資料' : '已補登 ' + n + '，下回合 AI 會補上資料');
     };
@@ -1137,7 +1142,7 @@
   var cc = null;
   function openCreate() {
     cc = { mode: 'quick', step: 0, origin: '', name: '', gender: '男', root: E.rollRoot(), rolls: 3, body: randBody(), form: '狐', look: '', outfit: '' };
-    cc.a = advNew();
+    cc.a = advNew(); cc.rels = [];
     $('modal').dataset.lock = '1';
     drawCreate();
   }
@@ -1169,13 +1174,13 @@
     } else if (cc.step === 3) {
       h += '<div class="fld"><label>外表（一句話）</label><input id="ccLook" maxlength="40" value="' + esc(cc.look) + '" placeholder="例如：清瘦，眉間有一道淺疤"></div>' +
         '<div class="fld"><label>服裝（一句話）</label><input id="ccOutfit" maxlength="40" value="' + esc(cc.outfit) + '" placeholder="例如：洗到發白的青布長衫"></div>' +
-        '<p class="small">開局後會依外表與服裝自動畫出你的立繪。</p>';
+        '<p class="small">開局後會依外表與服裝自動畫出你的立繪。</p>' + relsHtml();
     } else {
       var o2 = org();
       h += '<table><tr><th>出身</th><td>' + o2.name + '</td></tr><tr><th>名字</th><td>' + esc(cc.name) + '（' + cc.gender + '，' + o2.age + '歲）</td></tr>' +
         '<tr><th>' + (o2.race === '妖' ? '本相／血脈' : '靈根') + '</th><td>' + (o2.race === '妖' ? cc.form + '／' : '') + cc.root.type + '・' + cc.root.grade + '品</td></tr>' +
         '<tr><th>體質</th><td>' + cc.body + '</td></tr><tr><th>外表</th><td>' + esc(cc.look || '—') + '；' + esc(cc.outfit || '—') + '</td></tr>' +
-        '<tr><th>開局</th><td>' + o2.hook + '</td></tr></table>';
+        relsRow() + '<tr><th>開局</th><td>' + o2.hook + '</td></tr></table>';
     }
     if (cc.step === 0 && CL && !DEMO) h += '<p class="small" style="text-align:center">在別的裝置玩過、想接著玩？<button class="btn sm" id="ccCloud">從雲端載入</button></p>';
     h += '<div class="nav"><button class="btn" id="ccBack"' + (cc.step ? '' : ' disabled') + '>上一步</button>' +
@@ -1192,6 +1197,7 @@
       var g = e.target.closest('[data-g]'); if (g) { keep(); cc.gender = g.dataset.g; drawCreate(); return; }
       var f = e.target.closest('[data-f]'); if (f) { keep(); cc.form = f.dataset.f; drawCreate(); return; }
     };
+    bindRels(drawCreate, keep);
     var roll = $('ccRoll'); if (roll) roll.onclick = function () { if (cc.rolls > 0) { keep(); cc.rolls--; cc.root = E.rollRoot(); drawCreate(); } };
     $('ccBack').onclick = function () { keep(); cc.step--; drawCreate(); };
     var ccl = $('ccCloud'); if (ccl) ccl.onclick = function () { openCloudPick(drawCreate); };
@@ -1199,11 +1205,61 @@
       keep();
       if (cc.step === 0 && !cc.origin) return toast('請選擇出身');
       if (cc.step === 1 && !cc.name.trim()) return toast('請輸入名字');
+      if (cc.step === 3) { var re = relsCheck([]); if (re) return toast(re); }
       if (cc.step < 4) { cc.step++; drawCreate(); return; }
       finishCreate();
     };
   }
+  /* ---------- 開局親友（快速與進階創角共用，最多 4 人）---------- */
+  var REL_MAX = 4;
+  function relsHtml() {
+    var ties = Object.keys(XX.TIES);
+    return '<div class="fld rels"><label>親友（選填，最多 ' + REL_MAX + ' 人）</label>' +
+      cc.rels.map(function (r, i) {
+        return '<div class="relrow"><input class="rN" maxlength="8" placeholder="名字" value="' + esc(r.name) + '">' +
+          '<select class="rT">' + ties.map(function (t) { return '<option' + (r.tie === t ? ' selected' : '') + '>' + t + '</option>'; }).join('') + '</select>' +
+          '<input class="rD" maxlength="30" placeholder="一句說明（選填），例如：嚴厲，對我期望很高" value="' + esc(r.note) + '">' +
+          '<button class="btn sm" data-reldel="' + i + '" title="移除">✕</button></div>';
+      }).join('') +
+      (cc.rels.length < REL_MAX ? '<button class="btn sm" id="relAdd">＋新增親友</button>' : '') +
+      '<p class="small">父母、手足、青梅竹馬等開局就認識的人。面板會依身分給初始好感；關係不好的話寫在說明裡，AI 會照著調整。</p></div>';
+  }
+  function keepRels() {
+    var rows = document.querySelectorAll('#mBody .relrow');
+    if (!rows.length && !document.getElementById('relAdd')) return;
+    cc.rels = Array.prototype.map.call(rows, function (r) {
+      return { name: r.querySelector('.rN').value.replace(/[\s【】「」]/g, '').slice(0, 8), tie: r.querySelector('.rT').value, note: r.querySelector('.rD').value.trim().slice(0, 30) };
+    });
+  }
+  function bindRels(redraw, keeper) {
+    var add = $('relAdd'); if (add) add.onclick = function () { keeper(); if (cc.rels.length < REL_MAX) cc.rels.push({ name: '', tie: '父親', note: '' }); redraw(); };
+    Array.prototype.forEach.call(document.querySelectorAll('#mBody [data-reldel]'), function (b) {
+      b.onclick = function () { keeper(); cc.rels.splice(+b.dataset.reldel, 1); redraw(); };
+    });
+  }
+  /* 檢查親友：空列略過；名字不能重複、不能跟自己或師父同名。回傳錯誤訊息或空字串 */
+  function relsCheck(extra) {
+    var seen = {}, out = [], err = '';
+    cc.rels.forEach(function (r) {
+      if (!r.name) { if (r.note) err = err || '親友請填名字'; return; }
+      if (r.name === cc.name.trim() || (extra && extra.indexOf(r.name) >= 0)) err = err || '親友「' + r.name + '」跟其他人同名';
+      else if (seen[r.name]) err = err || '親友「' + r.name + '」重複了';
+      seen[r.name] = 1; out.push(r);
+    });
+    if (!err) cc.rels = out;
+    return err;
+  }
+  function relsTxt() {
+    if (!cc.rels.length) return '';
+    return '\n親友：' + cc.rels.map(function (r) { return r.tie + r.name + (r.note ? '（' + r.note + '）' : ''); }).join('、') +
+      '。這些人物已在面板建檔，第一次出場時用 npc 事件補上 who、realm、where、plan、look；說明裡寫到關係不好的，用 favor 事件調整好感。';
+  }
+  function relsRow() {
+    return cc.rels.length ? '<tr><th>親友</th><td>' + cc.rels.map(function (r) { return esc(r.tie + '・' + r.name); }).join('、') + '</td></tr>' : '';
+  }
+
   function keep() {
+    keepRels();
     var n = $('ccName'); if (n) cc.name = n.value.trim();
     var b = $('ccBody'); if (b) cc.body = b.value;
     var l = $('ccLook'); if (l) cc.look = l.value.trim();
@@ -1211,14 +1267,14 @@
   }
   function finishCreate() {
     var o = org();
-    S = E.create({ origin: cc.origin, name: cc.name, gender: cc.gender, root: cc.root, body: cc.body, form: cc.form, look: cc.look, outfit: cc.outfit }, conv); S.uSeen = 0; RW.clear();
+    S = E.create({ origin: cc.origin, name: cc.name, gender: cc.gender, root: cc.root, body: cc.body, form: cc.form, look: cc.look, outfit: cc.outfit, rels: cc.rels }, conv); S.uSeen = 0; RW.clear();
     S.runSig = curRun;
     delete $('modal').dataset.lock; closeModal();
     save(); render();
     var t = '【開局】我叫' + cc.name + '，' + cc.gender + '，' + o.age + '歲，出身：' + o.name + '。' +
       (o.race === '妖' ? '本相是' + cc.form + '，' : '') + '靈根' + cc.root.type + '（' + cc.root.grade + '品），體質：' + cc.body + '。' +
       (cc.look ? '外表：' + cc.look + '。' : '') + (cc.outfit ? '穿著：' + cc.outfit + '。' : '') +
-      '\n請從這個開局寫起：' + o.hook +
+      relsTxt() + '\n請從這個開局寫起：' + o.hook +
       '\n（隨身物品' + (o.arts && o.arts.length ? '與功法' : '') + '已在面板上，不要再給一次；本回合 xxs 必須包含 me 事件，用英文寫我的外貌與穿著。）';
     post({ t: 'fill', text: t, send: true, keep: true });
   }
@@ -1316,7 +1372,7 @@
       h += '<div class="fld"><label>名字</label><input id="ccName" maxlength="8" value="' + esc(cc.name) + '" placeholder="二到四個字"></div>' +
         '<div class="fld"><label>性別</label><div class="chips">' + ['男', '女'].map(function (x) { return chip('g', x, cc.gender === x, x); }).join('') + '</div></div>' +
         '<div class="fld"><label>外表（一句話）</label><input id="ccLook" maxlength="40" value="' + esc(cc.look) + '" placeholder="例如：清瘦，眉間有一道淺疤"></div>' +
-        '<div class="fld"><label>服裝（一句話）</label><input id="ccOutfit" maxlength="40" value="' + esc(cc.outfit) + '" placeholder="例如：洗到發白的青布長衫"></div>';
+        '<div class="fld"><label>服裝（一句話）</label><input id="ccOutfit" maxlength="40" value="' + esc(cc.outfit) + '" placeholder="例如：洗到發白的青布長衫"></div>' + relsHtml();
     } else {
       var A = advBuild(), rt2 = aRoot();
       h += '<table><tr><th>身分</th><td>' + esc(A.title) + '</td></tr><tr><th>名字</th><td>' + esc(cc.name) + '（' + cc.gender + '，' + A.age + '歲）</td></tr>' +
@@ -1326,7 +1382,7 @@
         '<tr><th>體質</th><td>' + a.body + '</td></tr><tr><th>境界</th><td>' + (A.mortal ? '凡人' : XX.ADV.STAGES[a.stage][2]) + '・靈石 ' + A.stones + '</td></tr>' +
         '<tr><th>功法</th><td>' + (A.arts.map(function (x) { return esc(x[0]) + '（' + x[1] + '階' + x[2] + '）'; }).join('、') || '無') + '</td></tr>' +
         '<tr><th>物品</th><td>' + (A.items.map(function (x) { return esc(x[0]); }).join('、') || '無') + '</td></tr>' +
-        '<tr><th>開局</th><td>' + esc(A.event) + '</td></tr></table>' + (left < 0 ? '<p class="advpts bad">點數不夠，請回前面調整。</p>' : '');
+        relsRow() + '<tr><th>開局</th><td>' + esc(A.event) + '</td></tr></table>' + (left < 0 ? '<p class="advpts bad">點數不夠，請回前面調整。</p>' : '');
     }
     h += '<div class="nav"><button class="btn" id="ccBack">上一步</button><button class="btn pri" id="ccNext">' + (st === 8 ? '開始' : '下一步') + '</button></div></div>';
     modal(h);
@@ -1370,6 +1426,7 @@
       drawAdv();
     };
     var x;
+    bindRels(drawAdv, advKeep);
     if ((x = $('aBody'))) x.onchange = function () { advKeep(); drawAdv(); };
     ['aEn', 'aHurt', 'aIll'].forEach(function (k) { var el = $(k); if (el) el.onchange = function () { advKeep(); drawAdv(); }; });
     if ((x = $('aRoll'))) x.onclick = function () { advKeep(); if (a.rer < 2) { a.rer++; cc.root = E.rollRoot(); drawAdv(); } };
@@ -1391,6 +1448,7 @@
       if (cc.step === 5 && a.ev === 'c' && !a.evText) return toast('請寫下開局事件');
       if (cc.step === 6 && !aRootOk()) return toast('請選好靈根屬性');
       if (cc.step === 7 && !cc.name.trim()) return toast('請輸入名字');
+      if (cc.step === 7) { var am = advBuild().mentor, re = relsCheck(am ? [am.name] : []); if (re) return toast(re); }
       if (cc.step < 8) { cc.step++; drawAdv(); return; }
       if (aLeft() < 0) return toast('點數不夠，請回前面調整');
       finishAdv();
@@ -1443,7 +1501,7 @@
   }
   function finishAdv() {
     var A = advBuild(), rt = aRoot(), a = cc.a;
-    S = E.create({ adv: A, name: cc.name, gender: cc.gender, root: rt, body: a.body, form: cc.form, look: cc.look, outfit: cc.outfit }, conv); S.uSeen = 0; RW.clear();
+    S = E.create({ adv: A, name: cc.name, gender: cc.gender, root: rt, body: a.body, form: cc.form, look: cc.look, outfit: cc.outfit, rels: cc.rels }, conv); S.uSeen = 0; RW.clear();
     S.runSig = curRun;
     delete $('modal').dataset.lock; closeModal();
     save(); render();
@@ -1454,7 +1512,7 @@
       '靈根' + rt.type + '（' + rt.grade + '品），體質：' + a.body + '。' +
       (A.costTxt.length ? '代價：' + A.costTxt.join('、') + '。' : '') +
       (cc.look ? '外表：' + cc.look + '。' : '') + (cc.outfit ? '穿著：' + cc.outfit + '。' : '') +
-      '\n開局地點：' + (A.place || '由你安排') + '。請從這個開局寫起：' + A.event +
+      relsTxt() + '\n開局地點：' + (A.place || '由你安排') + '。請從這個開局寫起：' + A.event +
       '\n（隨身物品、功法、師父、仇家與債務已在面板上，不要再給一次；本回合 xxs 必須包含 me 事件，用英文寫我的外貌與穿著' + (A.mentor ? '；師父第一次出場時用 npc 事件補上 where、plan、look' : '') + '。）';
     post({ t: 'fill', text: t, send: true, keep: true });
   }
