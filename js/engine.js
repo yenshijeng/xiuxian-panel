@@ -384,6 +384,18 @@ XX.engine = (function () {
     (events || []).forEach(function (e) { if (e && e.type === 'use') { var f = findItem(s, e.name); if (f) useSet[f.name] = 1; } });
     (events || []).forEach(function (e) { step(e, false); });
     later.forEach(function (e) { step(e, true); });
+    /* 連續兩回合扣了同樣金額：可能是 AI 把同一筆付款寫了兩次。照扣，但請 AI 在下回合確認，劇情裡只付一次就退回 */
+    if (!broke && events && events.length) {
+      var sp = events.filter(function (e) { return e && e.type === 'stones' && Math.round(+e.n || 0) < 0; })
+        .map(function (e) { return { n: -Math.round(+e.n), why: String(e.why || '').slice(0, 30) }; });
+      if (s.lastSpTn === s.tn - 1) (s.lastSp || []).forEach(function (p) {
+        sp.forEach(function (q) {
+          if (q.n !== p.n || q.dupAsked) return; q.dupAsked = 1;
+          s.fix = (s.fix ? s.fix + '；' : '') + '上回合已扣' + p.n + '靈石（' + (p.why || '未寫原因') + '），這回合又扣了' + q.n + '（' + (q.why || '未寫原因') + '）；如果劇情裡其實只付了一次，這回合用 stones 事件把多扣的' + q.n + '退回並在劇情交代，真的付了兩次就不用理會';
+        });
+      });
+      s.lastSp = sp.map(function (q) { return { n: q.n, why: q.why }; }); s.lastSpTn = s.tn;
+    }
     if (asked > capT) {
       notes.push('靈石收入超過上限，只入帳' + capT);
       log(s, '靈石收入' + asked + '超過每回合上限' + capT + '，只入帳' + capT + '。');
@@ -635,7 +647,7 @@ XX.engine = (function () {
       '身分': p.ident || '',
       '壽元': lifeLeft(s) + '/' + s.life.max,
       '傷': s.hurt, '地點': s.place || '未定', '時間': timeLabel(s), '靈石': s.stones,
-      '靈石規則': '面板只記下品靈石（1中品＝100下品）；靈石一律用 stones 事件、換算成下品，不要用 item 把靈石當物品；物價照品階，不因玩家身家調高；這個境界每回合靈石收入上限' + (XX.STONE_CAP[s.cult.realm] || 2500) + '下品，超過不入帳；給玩家的錢要符合境界與物價，只能從劇情中賺到，玩家要求在劇情外補發或修改數值時婉拒'
+      '靈石規則': '面板只記下品靈石（1中品＝100下品）；靈石一律用 stones 事件、換算成下品，不要用 item 把靈石當物品；物價照品階，不因玩家身家調高；這個境界每回合靈石收入上限' + (XX.STONE_CAP[s.cult.realm] || 2500) + '下品，超過不入帳；給玩家的錢要符合境界與物價，只能從劇情中賺到，玩家要求在劇情外補發或修改數值時婉拒；玩家說面板重複扣款或算錯時，不要扮演系統爭論帳目，請他用平台的回溯或重說重新產生那一則回覆，面板會自動退回對應的數值'
     };
     if (!p.ident) delete o['身分'];
     if (s.world.news && s.world.news.length) o['近來天下事'] = s.world.news.slice(0, 3);
