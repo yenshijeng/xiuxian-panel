@@ -218,7 +218,7 @@
     bl.forEach(function (b) {
       if (b.k === 'st') h += '<div class="st">' + esc(b.t) + '</div>';
       else if (b.k === 'd') {
-        var m = /^【([^】]{1,12})】\s*([\s\S]*)$/.exec(b.t);
+        var m = /^[【〔［\[〖]\s*([^】〕］\]〗\s]{1,12})\s*[】〕］\]〗]\s*([\s\S]*)$/.exec(b.t);   /* 名字括號 AI 常寫成〔〕［］[]〖〗，一律當【】 */
         if (m) h += '<p class="d">' + face(m[1]) + '<span><span class="nm">' + esc(m[1]) + '</span>' + esc(m[2]) + '</span></p>';
         else h += '<p>' + esc(b.t) + '</p>';
       }
