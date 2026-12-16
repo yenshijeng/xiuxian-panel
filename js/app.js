@@ -11,7 +11,7 @@
   function post(m) { if (DEMO) return demoHandle(m); try { parent.postMessage(Object.assign({ lt: 1 }, m), '*'); } catch (e) {} }
   window.addEventListener('message', function (e) {
     var d = e.data; if (!d || d.lt !== 1) return;
-    if (d.t === 'hist') { hist = d.items || []; renderStream(); setBusy(!!d.busy); }
+    if (d.t === 'hist') { hist = d.items || []; renderStream(); setBusy(!!d.busy); if (!d.busy) fmtCheck(); }
     else if (d.t === 'busy') setBusy(!!d.on);
     else if (d.t === 'conv') onConv(d.id || '', d.u | 0, d.run || '', d.bak || '', d.role || '', d.cloud || '');
     else if (d.t === 'events') onEvents(d);
@@ -187,6 +187,17 @@
   }, 1000);
 
   /* ---------- 劇情串流 ---------- */
+  /* 格式飄掉：最新一則 AI 回覆完全沒有 hc- 標籤（純文字），下回合在「上回合更正」提醒 AI 恢復卡片格式；同一則只提醒一次 */
+  function fmtCheck() {
+    if (!S || !hist.length) return;
+    var last = hist[hist.length - 1];
+    if (!last || last.r !== 'a' || !last.nf) return;
+    var sig = String((last.b || []).map(function (b) { return b.t || ''; }).join('|').length) + ':' + ((last.b && last.b[0] && last.b[0].t) || '').slice(0, 30);
+    if (S.fmtSig === sig) return;
+    S.fmtSig = sig;
+    S.fix = (S.fix ? S.fix + '；' : '') + '上回合的回覆沒有照卡片的輸出格式寫（少了 hc-st 時空列、hc-p 旁白、hc-d 對白與 hc-btn 按鈕標籤）；這回合起恢復：時空列寫成 <p class="hc-st">…</p>，旁白寫成 <p class="hc-p">…</p>，對白寫成 <p class="hc-d">【名字】「台詞」</p>，最後輸出 3 到 4 顆 <hc-btn send="…">…</hc-btn>';
+    save();
+  }
   function face(name) {
     var n = S && S.npcs[name];
     var src = XX.npcImg(name) || (n ? (XX.img.src(n.img) || generic(n.race, n.sex)) : '');
