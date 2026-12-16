@@ -134,7 +134,7 @@ XX.engine = (function () {
         root: c.root, body: c.body || '無'
       },
       cult: { realm: o.realm, stage: o.stage, xp: 0 },
-      life: { age: o.age, max: r.life },
+      life: { age: c.age || o.age, max: r.life },
       hurt: '無',
       time: { year: XX.START.year, month: XX.START.month, day: 1, shi: XX.START.shi },
       place: '', stones: o.stones, rep: { zheng: 0, mo: 0 },

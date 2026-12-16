@@ -1186,10 +1186,10 @@
     } else if (cc.step === 3) {
       h += '<div class="fld"><label>外表（一句話）</label><input id="ccLook" maxlength="40" value="' + esc(cc.look) + '" placeholder="例如：清瘦，眉間有一道淺疤"></div>' +
         '<div class="fld"><label>服裝（一句話）</label><input id="ccOutfit" maxlength="40" value="' + esc(cc.outfit) + '" placeholder="例如：洗到發白的青布長衫"></div>' +
-        '<p class="small">開局後會依外表與服裝自動畫出你的立繪。</p>' + relsHtml();
+        '<p class="small">開局後會依外表與服裝自動畫出你的立繪。</p>' + ageHtml() + relsHtml();
     } else {
       var o2 = org();
-      h += '<table><tr><th>出身</th><td>' + o2.name + '</td></tr><tr><th>名字</th><td>' + esc(cc.name) + '（' + cc.gender + '，' + o2.age + '歲）</td></tr>' +
+      h += '<table><tr><th>出身</th><td>' + o2.name + '</td></tr><tr><th>名字</th><td>' + esc(cc.name) + '（' + cc.gender + '，' + ageInfo().val + '歲）</td></tr>' +
         '<tr><th>' + (o2.race === '妖' ? '本相／血脈' : '靈根') + '</th><td>' + (o2.race === '妖' ? cc.form + '／' : '') + cc.root.type + '・' + cc.root.grade + '品</td></tr>' +
         '<tr><th>體質</th><td>' + cc.body + '</td></tr><tr><th>外表</th><td>' + esc(cc.look || '—') + '；' + esc(cc.outfit || '—') + '</td></tr>' +
         relsRow() + '<tr><th>開局</th><td>' + o2.hook + '</td></tr></table>';
@@ -1205,7 +1205,7 @@
     var body = $('mBody');
     body.onclick = function (e) {
       if (e.target.closest('[data-adv]')) { cc.mode = 'adv'; cc.step = 0; drawAdv(); return; }
-      var c = e.target.closest('[data-org]'); if (c) { cc.origin = c.dataset.org; drawCreate(); return; }
+      var c = e.target.closest('[data-org]'); if (c) { if (cc.origin !== c.dataset.org) cc.age = null; cc.origin = c.dataset.org; drawCreate(); return; }
       var g = e.target.closest('[data-g]'); if (g) { keep(); cc.gender = g.dataset.g; drawCreate(); return; }
       var f = e.target.closest('[data-f]'); if (f) { keep(); cc.form = f.dataset.f; drawCreate(); return; }
     };
@@ -1217,7 +1217,7 @@
       keep();
       if (cc.step === 0 && !cc.origin) return toast('請選擇出身');
       if (cc.step === 1 && !cc.name.trim()) return toast('請輸入名字');
-      if (cc.step === 3) { var re = relsCheck([]); if (re) return toast(re); }
+      if (cc.step === 3) { var ae = ageCheck(); if (ae) return toast(ae); var re = relsCheck([]); if (re) return toast(re); }
       if (cc.step < 4) { cc.step++; drawCreate(); return; }
       finishCreate();
     };
@@ -1270,8 +1270,31 @@
     return cc.rels.length ? '<tr><th>親友</th><td>' + cc.rels.map(function (r) { return esc(r.tie + '・' + r.name); }).join('、') + '</td></tr>' : '';
   }
 
+  /* ---------- 開局年齡：預設照出身，玩家可改（下限 14，境界高的下限跟著提高；上限＝壽元大限－10） ---------- */
+  function ageInfo() {
+    var realm, stage, def, ill = false;
+    if (cc.mode === 'adv' && cc.a && aId()) {
+      var id = aId(), stg = XX.ADV.STAGES[cc.a.stage];
+      realm = id.mortal ? 0 : 1; stage = id.mortal ? 0 : stg[0]; def = id.age + (id.mortal ? 0 : stg[3]); ill = !!cc.a.ill;
+    } else { var o = org(); realm = o.realm; stage = o.stage || 0; def = o.age; }
+    var min = realm === 0 ? 14 : stage >= 6 ? 16 : stage >= 4 ? 15 : 14;
+    var max = XX.REALMS[realm].life - 10 - (ill ? 20 : 0);
+    return { def: def, min: min, max: max, val: cc.age || def };
+  }
+  function ageHtml() {
+    var g = ageInfo();
+    return '<div class="fld"><label>年齡（' + g.min + '～' + g.max + ' 歲）</label><input id="ccAge" type="number" inputmode="numeric" min="' + g.min + '" max="' + g.max + '" value="' + g.val + '" style="width:90px">' +
+      '<p class="small">年紀越大，剩下的壽元越少（目前壽元大限 ' + (g.max + 10) + ' 歲）；其他數值不受影響。</p></div>';
+  }
+  function ageCheck() {
+    var g = ageInfo(), v = cc.age || g.def;
+    if (!(v >= g.min && v <= g.max)) return '年齡請填 ' + g.min + '～' + g.max + ' 歲';
+    return '';
+  }
+
   function keep() {
     keepRels();
+    var ag = $('ccAge'); if (ag) { var v = parseInt(ag.value, 10), g = ageInfo(); cc.age = isNaN(v) || v === g.def ? null : v; }
     var n = $('ccName'); if (n) cc.name = n.value.trim();
     var b = $('ccBody'); if (b) cc.body = b.value;
     var l = $('ccLook'); if (l) cc.look = l.value.trim();
@@ -1279,11 +1302,12 @@
   }
   function finishCreate() {
     var o = org();
-    S = E.create({ origin: cc.origin, name: cc.name, gender: cc.gender, root: cc.root, body: cc.body, form: cc.form, look: cc.look, outfit: cc.outfit, rels: cc.rels }, conv); S.uSeen = 0; RW.clear();
+    var age = ageInfo().val;
+    S = E.create({ origin: cc.origin, name: cc.name, gender: cc.gender, root: cc.root, body: cc.body, form: cc.form, look: cc.look, outfit: cc.outfit, rels: cc.rels, age: age }, conv); S.uSeen = 0; RW.clear();
     S.runSig = curRun;
     delete $('modal').dataset.lock; closeModal();
     save(); render();
-    var t = '【開局】我叫' + cc.name + '，' + cc.gender + '，' + o.age + '歲，出身：' + o.name + '。' +
+    var t = '【開局】我叫' + cc.name + '，' + cc.gender + '，' + age + '歲，出身：' + o.name + '。' +
       (o.race === '妖' ? '本相是' + cc.form + '，' : '') + '靈根' + cc.root.type + '（' + cc.root.grade + '品），體質：' + cc.body + '。' +
       (cc.look ? '外表：' + cc.look + '。' : '') + (cc.outfit ? '穿著：' + cc.outfit + '。' : '') +
       relsTxt() + '\n請從這個開局寫起：' + o.hook +
@@ -1388,7 +1412,7 @@
       h += '<div class="fld"><label>名字</label><input id="ccName" maxlength="8" value="' + esc(cc.name) + '" placeholder="二到四個字"></div>' +
         '<div class="fld"><label>性別</label><div class="chips">' + ['男', '女'].map(function (x) { return chip('g', x, cc.gender === x, x); }).join('') + '</div></div>' +
         '<div class="fld"><label>外表（一句話）</label><input id="ccLook" maxlength="40" value="' + esc(cc.look) + '" placeholder="例如：清瘦，眉間有一道淺疤"></div>' +
-        '<div class="fld"><label>服裝（一句話）</label><input id="ccOutfit" maxlength="40" value="' + esc(cc.outfit) + '" placeholder="例如：洗到發白的青布長衫"></div>' + relsHtml();
+        '<div class="fld"><label>服裝（一句話）</label><input id="ccOutfit" maxlength="40" value="' + esc(cc.outfit) + '" placeholder="例如：洗到發白的青布長衫"></div>' + ageHtml() + relsHtml();
     } else {
       var A = advBuild(), rt2 = aRoot();
       h += '<table><tr><th>身分</th><td>' + esc(A.title) + '</td></tr><tr><th>名字</th><td>' + esc(cc.name) + '（' + cc.gender + '，' + A.age + '歲）</td></tr>' +
@@ -1422,7 +1446,7 @@
       if (!t) return;
       advKeep();
       var d = t.dataset;
-      if (d.aid !== undefined) { if (a.id !== d.aid) { a.id = d.aid; a.fac = ''; a.rank = -1; a.mentor = -1; a.ev = 0; } }
+      if (d.aid !== undefined) { if (a.id !== d.aid) { a.id = d.aid; a.fac = ''; a.rank = -1; a.mentor = -1; a.ev = 0; cc.age = null; } }
       else if (d.afac !== undefined) { if (a.fac !== d.afac) { a.fac = d.afac; a.rank = -1; a.mentor = -1; a.ev = 0; } }
       else if (d.arank !== undefined) a.rank = +d.arank;
       else if (d.amen !== undefined) a.mentor = +d.amen;
@@ -1464,6 +1488,7 @@
       if (cc.step === 5 && a.ev === 'c' && !a.evText) return toast('請寫下開局事件');
       if (cc.step === 6 && !aRootOk()) return toast('請選好靈根屬性');
       if (cc.step === 7 && !cc.name.trim()) return toast('請輸入名字');
+      if (cc.step === 7) { var ae = ageCheck(); if (ae) return toast(ae); }
       if (cc.step === 7) { var am = advBuild().mentor, re = relsCheck(am ? [am.name] : []); if (re) return toast(re); }
       if (cc.step < 8) { cc.step++; drawAdv(); return; }
       if (aLeft() < 0) return toast('點數不夠，請回前面調整');
@@ -1511,7 +1536,7 @@
     return {
       title: title, idName: id.name, facLabel: facLabel, rank: rank, covert: cov ? id.covertName : '', mentor: mentor,
       enemy: a.useEnemy ? a.enemy : '', debt: a.debt, hurt: a.hurt, ill: a.ill, event: ev, costTxt: costTxt,
-      stage: stg[0], age: id.age + (id.mortal ? 0 : stg[3]), race: id.race, mortal: !!id.mortal,
+      stage: stg[0], age: ageInfo().val, race: id.race, mortal: !!id.mortal,
       stones: id.stones + a.spt * XX.ADV.STONE_PT, items: items, arts: arts, place: f ? f.place : ''
     };
   }
