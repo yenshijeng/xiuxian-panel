@@ -1335,10 +1335,14 @@
         return '<div class="card' + (a.id === x.id ? ' on' : '') + '" data-aid="' + x.id + '"><span class="ic">' + x.icon + '</span><b>' + x.name + '</b><small>' + x.pitch + '</small></div>';
       }).join('') + '</div>';
     } else if (st === 1) {
-      h += '<div class="fld"><label>勢力</label><div class="chips">' + id.facs.map(function (n) { return chip('afac', n, a.fac === n, n); }).join('') + '</div></div>';
+      var IN = XX.ADV.INTRO || {};
+      h += '<div class="fld"><label>勢力</label><div class="chips col facs">' + id.facs.map(function (n) {
+        var x = IN[n]; return chip('afac', n, a.fac === n, '<b>' + esc(n) + '</b>' + (x ? '<span class="stc">' + esc(x[0]) + '</span><small>' + esc(x[1]) + '</small>' : ''));
+      }).join('') + '</div></div>';
       if (id.covert.length) h += '<div class="fld"><label>潛伏（選了自動轉為「' + id.covertName + '」，身分被識破就有殺身之禍）</label><div class="chips">' +
         id.covert.map(function (n) { return chip('afac', n, a.fac === n, '🎭 ' + n); }).join('') + '</div></div>';
       if (f && f.custom) h += '<div class="fld"><label>家族名稱</label><input id="aFam" maxlength="8" value="' + esc(a.fam) + '" placeholder="例如：雲氏、衛家"></div>';
+      if (f && aCovert() && IN[a.fac]) h += '<p class="small"><b>' + esc(a.fac) + '</b>（' + esc(IN[a.fac][0]) + '）：' + esc(IN[a.fac][1]) + '</p>';
       if (f && f.stance && f.place) h += '<p class="small">所在地：' + esc(f.place) + (aCovert() ? '。你以' + id.name + '的身分潛伏其中。' : '') + '</p>';
     } else if (st === 2) {
       var r = aRanks(), ri = aRankIx();

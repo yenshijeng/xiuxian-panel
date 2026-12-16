@@ -221,3 +221,7 @@ h4 small{color:var(--dim);font-weight:400}
 .fld.rels .relrow .rT{flex:none}
 .fld.rels .relrow .rD{flex:1 1 auto;min-width:0}
 .fld.rels .relrow .btn{flex:none}
+/* 進階創角：勢力簡介 */
+.cc.adv .chips.facs button{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px;line-height:1.5}
+.cc.adv .chips.facs button small{flex-basis:100%;opacity:.8;font-size:12px}
+.cc.adv .chips.facs .stc{font-size:11px;padding:0 6px;border:1px solid var(--line);border-radius:8px;opacity:.85}
