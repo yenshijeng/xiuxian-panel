@@ -13,7 +13,7 @@
     var d = e.data; if (!d || d.lt !== 1) return;
     if (d.t === 'hist') { hist = d.items || []; renderStream(); setBusy(!!d.busy); if (!d.busy) fmtCheck(); }
     else if (d.t === 'busy') setBusy(!!d.on);
-    else if (d.t === 'conv') onConv(d.id || '', d.u | 0, d.run || '', d.bak || '', d.role || '', d.cloud || '');
+    else if (d.t === 'conv') { curRv = d.rv | 0; onConv(d.id || '', d.u | 0, d.run || '', d.bak || '', d.role || '', d.cloud || ''); }
     else if (d.t === 'events') onEvents(d);
     else if (d.t === 'tl') { if (S && d.conv === conv) RW.timeline(d); }
     else if (d.t === 'consumed') onConsumed(d.lore || []);
@@ -33,9 +33,10 @@
   /* 回溯／重說／改寫（共用模組 LTRewind）：最近 10 回合的快照，平台刪掉或換掉訊息時把數值退回去 */
   var RW = window.LTRewind;
   RW.init({ get: function () { return S; }, set: function (s) { S = E.migrate(s); save(); render(); checkEnd(); }, store: ST,
-    key: function () { return 'rw:' + (conv || 'none'); }, keep: ['ver', 'conv', 'created', 'runSig', 'uSeen', 'opt', 'seq'], toast: function (m) { toast(m); }, max: 10 });
+    key: function () { return 'rw:' + (conv || 'none'); }, keep: ['ver', 'conv', 'created', 'runSig', 'runV', 'uSeen', 'opt', 'seq'], toast: function (m) { toast(m); }, max: 10 });
   function save() {
     if (!S) return;
+    if (curRv && S.runSig === curRun) S.runV = curRv;
     S.savedAt = Date.now();   /* 最後存檔時間：雲端衝突時比較新舊用 */
     ST.set(key(), S); ST.set('last', { conv: conv, name: S.player.name, at: Date.now() });
     arm();
@@ -73,7 +74,7 @@
 
   /* run：同一個對話裡「重新開始」後，開場白前一則訊息的雜湊（第一輪是空字串）。
    * 存檔的 runSig 跟它不同 → 這是新的一輪，舊角色備份後重新創角 */
-  var curRun = '';
+  var curRun = ''; var curRv = 0;
   function onConv(id, u, run, bakCode, role, hostCode) {
     var same = !!S && id === conv, mine = S;
     cloudHost(hostCode);
@@ -86,7 +87,10 @@
       if (!s && same && S === mine) { s = JSON.parse(JSON.stringify(S)); ST.set(key(), s); }
       /* 再不行就用 LunaTalk 頁面裡的備份 */
       if (!s && bakCode) { try { var b = ST.importCode(bakCode); if (b && b.player) { s = b; ST.set(key(), s); toast('已從備份讀回：' + b.player.name); } } catch (e) {} }
-      if (s && curRun && s.runSig !== undefined && s.runSig !== curRun) {
+      /* run 的算法在載入器改過（手機版原本讀不到開場白、電腦與手機算出來不同）。兩邊算法版本不同時不能拿來比，
+         否則更新後會把玩家目前的角色當成舊的收走：只把編號換成新的。真的重新開始時 u 是 0，由下面的檢查處理 */
+      if (s && curRun && s.runSig !== undefined && (s.runV | 0) !== curRv) { if (curRv > (s.runV | 0)) { s.runSig = curRun; s.runV = curRv; ST.set(key(), s); } }
+      else if (s && curRun && s.runSig !== undefined && s.runSig !== curRun) {
         ST.set(key() + '~old~' + (s.runSig || '0'), s);
         s = null; ST.del(key()); RW.clear();
         toast('偵測到這個對話重新開始，舊角色已備份');
