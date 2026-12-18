@@ -18,7 +18,7 @@
     else if (d.t === 'tl') { if (S && d.conv === conv) RW.timeline(d); }
     else if (d.t === 'consumed') onConsumed(d.lore || []);
     else if (d.t === 'fillres') { if (d.s && d.s.indexOf('已送出') < 0) toast(d.s); }
-    else if (typeof d.t === 'string' && d.t.indexOf('model:') === 0 && window.LTModelUI) LTModelUI.handle(d);
+    else if (typeof d.t === 'string' && d.t.indexOf('model:') === 0 && window.LTModelUI) { LTModelUI.handle(d); ccModelTxt(); }
   });
   /* 頂欄的 AI 模型按鈕（共用模組 js/lt-model-ui.js，宿主端 loader/lt-model.js） */
   if (window.LTModelUI && !DEMO) LTModelUI.init({ post: post, mount: document.querySelector('.t-tools'), before: document.querySelector('.t-tools [data-a="menu"]'), toast: function (t) { toast(t); }, busy: function () { return busy; }, recommend: [
@@ -542,6 +542,7 @@
     var act = a.dataset.a;
     if (act === 'close') { if (!$('modal').dataset.lock) closeModal(); }
     else if (act === 'min') post({ t: 'min' });
+    else if (act === 'model') { if (window.LTModelUI) LTModelUI.open(); }
     else if (act === 'menu') openMenu();
     else if (act === 'music') { if (window.XXMusic) toast(XXMusic.toggle() ? '背景音樂已開啟' : '背景音樂已關閉'); }
     else if (act === 'cloud') { if (cs.st === 'conflict') openConflict(); else openMenu(); }
@@ -1175,8 +1176,14 @@
     var bs = XX.BODIES.filter(function (b) { return b.name !== '無'; });
     return Math.random() < 0.4 || !bs.length ? '無' : bs[Math.floor(Math.random() * bs.length)].name;
   }
+  /* 創角畫面的小工具列（同三國）：切換 AI 模型、回聊天。創角時面板蓋住頂欄，所以在這裡另放一份 */
+  function ccTools() {
+    var m = window.LTModelUI && !DEMO ? '<button class="btn sm" data-a="model" id="ccModel" type="button" title="切換這張卡用的 AI 模型">🤖 ' + esc(LTModelUI.current() || '選擇模型') + '</button>' : '';
+    return '<div class="cctools">' + m + '<button class="btn sm" data-a="min" type="button" title="收起面板，回到 LunaTalk 的聊天畫面">回聊天</button></div>';
+  }
+  function ccModelTxt() { var b = $('ccModel'); if (b && window.LTModelUI) b.textContent = '🤖 ' + (LTModelUI.current() || '選擇模型'); }
   function drawCreate() {
-    var h = '<div class="cc"><h3>踏上仙途</h3><div class="steps">' + STEPS.map(function (s, i) { return i === cc.step ? '<b>' + s + '</b>' : s; }).join(' ・ ') + '</div>';
+    var h = '<div class="cc"><h3>踏上仙途</h3>' + ccTools() + '<div class="steps">' + STEPS.map(function (s, i) { return i === cc.step ? '<b>' + s + '</b>' : s; }).join(' ・ ') + '</div>';
     if (cc.step === 0) {
       h += '<div class="cards">' + XX.ORIGINS.map(function (o) {
         return '<div class="card' + (cc.origin === o.id ? ' on' : '') + '" data-org="' + o.id + '"><span class="ic">' + o.icon + '</span><b>' + o.name + '</b><small>' + o.pitch + '</small><div class="hk">開局：' + o.hook + '</div></div>';
@@ -1363,7 +1370,7 @@
   function ptsTxt(n) { return n > 0 ? '−' + n + ' 點' : n < 0 ? '+' + (-n) + ' 點' : '0 點'; }
   function drawAdv() {
     var a = cc.a, id = aId(), f = aFac(), st = cc.step, left = aLeft();
-    var h = '<div class="cc adv"><h3>踏上仙途・進階創角</h3><div class="steps">' + ADV_STEPS.map(function (s, i) { return i === st ? '<b>' + s + '</b>' : s; }).join(' ・ ') + '</div>' +
+    var h = '<div class="cc adv"><h3>踏上仙途・進階創角</h3>' + ccTools() + '<div class="steps">' + ADV_STEPS.map(function (s, i) { return i === st ? '<b>' + s + '</b>' : s; }).join(' ・ ') + '</div>' +
       '<p class="advpts' + (left < 0 ? ' bad' : '') + '">剩餘點數 <b>' + left + '</b>（基本 ' + XX.ADV.BASE + '，代價 +' + aGain() + '，已花 ' + aSpend() + '）</p>';
     if (st === 0) {
       h += '<div class="cards">' + XX.ADV.IDS.map(function (x) {

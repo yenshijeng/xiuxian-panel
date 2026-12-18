@@ -225,3 +225,6 @@ h4 small{color:var(--dim);font-weight:400}
 .cc.adv .chips.facs button{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px;line-height:1.5}
 .cc.adv .chips.facs button small{flex-basis:100%;opacity:.8;font-size:12px}
 .cc.adv .chips.facs .stc{font-size:11px;padding:0 6px;border:1px solid var(--line);border-radius:8px;opacity:.85}
+/* 創角畫面的工具列：AI 模型、回聊天 */
+.cc .cctools{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;margin:-4px 0 8px}
+.cc .cctools .btn{flex:none;white-space:nowrap;padding:4px 10px;font-size:13px}
