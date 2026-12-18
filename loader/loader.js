@@ -1,5 +1,5 @@
 (function(){
-/* 滄瀾界修仙面板 載入器 v0.15：v0.15 正文沒包在 <p> 裡（只有時空列與按鈕有標籤）時，撿回標籤外的文字當正文。v0.14：v0.14 對白被誤包成 hc-p 時，依「【名字】「台詞」」的長相仍認成對話。v0.13：v0.13 手機版不在畫面上的訊息讀不到文字（content-visibility），改成自己從節點取字；只取正文，不再混進卡名與「複製、重新生成」按鈕，電腦與手機版面算出的指紋一致；對話編號優先讀不會停在舊值的元件。v0.12：v0.12 對白名字的括號也認〔〕［］[]〖〗（DS 常寫錯）。v0.11：v0.11 「【名字】「台詞」」沒有 hc-d 標籤也認成對話；回覆完全沒有 hc- 標籤時標記 nf，面板下回合提醒 AI。v0.10：v0.10 手機版讀不到對話編號時，改從記憶面板讀。v0.9：v0.9 回覆指紋改用事件內容＋正文中文字（換模板、版面規則、markdown、名字標籤不同時，舊回覆不會被當成新的重扣一次），舊指紋看過的照樣跳過。v0.8：v0.8 往上捲動看舊劇情時不再重套舊回覆的事件：只收最後兩個回合（最後一則玩家訊息之後、以及它前一則）的 AI 回覆，畫面不在對話底部時不收事件、不做回溯偵測。v0.7：v0.7 雲端存檔：通報對話時帶卡片 roleId 與同步碼（頁面另存 xx.cloud.code，沒有就沿用萬界的 sim.cloud.code）。v0.6：v0.6 回溯／重說／改寫偵測（共用模組 LTRewind 的宿主端）：事件帶 pu、每秒回報訊息指紋清單 tl。v0.5：v0.5 載入 lt-model.js，面板頂欄可直接換 AI 模型（代點平台的選模型頁，選模型頁期間暫停掃描對話）。v0.3：改放 GitHub Pages，由版面規則的小片段載入；v0.3 存檔備份、對話 ID 黏著、載入失敗說明、站內換卡重載。v0.2：從異世界迷宮載入器 v1.3 分支；v0.2 同一對話重新開始時只看最後一則開場白之後 */
+/* 滄瀾界修仙面板 載入器 v0.16：v0.16 回報每則回覆有哪些格式標籤（正文、按鈕、時空列），面板據此提醒 AI。v0.15：v0.15 正文沒包在 <p> 裡（只有時空列與按鈕有標籤）時，撿回標籤外的文字當正文。v0.14：v0.14 對白被誤包成 hc-p 時，依「【名字】「台詞」」的長相仍認成對話。v0.13：v0.13 手機版不在畫面上的訊息讀不到文字（content-visibility），改成自己從節點取字；只取正文，不再混進卡名與「複製、重新生成」按鈕，電腦與手機版面算出的指紋一致；對話編號優先讀不會停在舊值的元件。v0.12：v0.12 對白名字的括號也認〔〕［］[]〖〗（DS 常寫錯）。v0.11：v0.11 「【名字】「台詞」」沒有 hc-d 標籤也認成對話；回覆完全沒有 hc- 標籤時標記 nf，面板下回合提醒 AI。v0.10：v0.10 手機版讀不到對話編號時，改從記憶面板讀。v0.9：v0.9 回覆指紋改用事件內容＋正文中文字（換模板、版面規則、markdown、名字標籤不同時，舊回覆不會被當成新的重扣一次），舊指紋看過的照樣跳過。v0.8：v0.8 往上捲動看舊劇情時不再重套舊回覆的事件：只收最後兩個回合（最後一則玩家訊息之後、以及它前一則）的 AI 回覆，畫面不在對話底部時不收事件、不做回溯偵測。v0.7：v0.7 雲端存檔：通報對話時帶卡片 roleId 與同步碼（頁面另存 xx.cloud.code，沒有就沿用萬界的 sim.cloud.code）。v0.6：v0.6 回溯／重說／改寫偵測（共用模組 LTRewind 的宿主端）：事件帶 pu、每秒回報訊息指紋清單 tl。v0.5：v0.5 載入 lt-model.js，面板頂欄可直接換 AI 模型（代點平台的選模型頁，選模型頁期間暫停掃描對話）。v0.3：改放 GitHub Pages，由版面規則的小片段載入；v0.3 存檔備份、對話 ID 黏著、載入失敗說明、站內換卡重載。v0.2：從異世界迷宮載入器 v1.3 分支；v0.2 同一對話重新開始時只看最後一則開場白之後 */
 if(window.XXS)return;
 var URL_='https://yenshijeng.github.io/xiuxian-panel/',SEEN='xx.embed.seen.v1',UIK='xx.embed.ui.v1',OPN='[['+'XXS]]',CLS='[['+'/XXS]]',TAILK='（以上是'+'面板狀態';
 function lg(k){try{return localStorage.getItem(k)}catch(e){return null}}
@@ -109,7 +109,7 @@ function userText(m){var t=vtxt(bodyEl(m)),i=t.indexOf(OPN);if(i>=0)t=t.slice(0,
 /* 整段對話：最近 40 則交給面板畫劇情串流 */
 function histScan(){if(!ready||mpage())return;
 var w=welc(),all=w.i>0?w.all.slice(w.i):w.all;
-var items=[];all.slice(-40).forEach(function(m){if(isUser(m)){var t=userText(m);if(t)items.push({r:'u',t:t})}else{var b=parseMsg(m);if(b.length){var it={r:'a',b:b},bb=bodyEl(m);if(!bb.querySelector('[class*="hc-"],hc-btn,hc-collapse,hc-form'))it.nf=1;items.push(it)}}});
+var items=[];all.slice(-40).forEach(function(m){if(isUser(m)){var t=userText(m);if(t)items.push({r:'u',t:t})}else{var b=parseMsg(m);if(b.length){var it={r:'a',b:b},bb=bodyEl(m);if(!bb.querySelector('[class*="hc-"],hc-btn,hc-collapse,hc-form'))it.nf=1;it.tg={p:!!bb.querySelector('.hc-p,.hc-d'),b:!!bb.querySelector('hc-btn'),s:!!bb.querySelector('.hc-st')};items.push(it)}}});
 var sig=djb(JSON.stringify(items))+':'+items.length;
 if(sig!==histSig){histSig=sig;send({t:'hist',items:items,busy:waiting})}}
 /* 對話 ID：沿用 v1.3 */

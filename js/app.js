@@ -2,7 +2,7 @@
 (function () {
   var E = XX.engine, ST = XX.store;
   var DEMO = window.parent === window || /[?&]demo=1/.test(location.search);
-  var TAIL = '\n（以上是面板狀態，以此為準；時空列照抄時間與地點。這回合只要有花用或得到靈石物品、換地點、新人物登場、時間經過，就要在正文後輸出 xxs 區塊；同一回合有幾件事就依序列幾個事件，不要只記一件；有人物死亡，npc 事件一定要加 gone；已登記的人物有了新名字，npc 事件用新名字並加 was 寫舊名；殺人、劫掠、行善、救人這類會傳出去的事送 rep，人物態度明顯改變送 favor；人物突破、晉升或跌境，用 npc 事件更新 realm；玩家得到特殊體質送 body；玩家換裝或外貌改變送 me，附英文 look 與中文 zh。）';
+  var TAIL = '\n（以上是面板狀態，以此為準；時空列照抄時間與地點。正文每段包在 hc-p、對白包在 hc-d 並寫成【名字】「台詞」，不寫沒有標籤的純文字，正文不可只寫在思考裡，結尾輸出 3 到 4 顆 hc-btn。這回合只要有花用或得到靈石物品、換地點、新人物登場、時間經過，就要在正文後輸出 xxs 區塊；同一回合有幾件事就依序列幾個事件，不要只記一件；有人物死亡，npc 事件一定要加 gone；已登記的人物有了新名字，npc 事件用新名字並加 was 寫舊名；殺人、劫掠、行善、救人這類會傳出去的事送 rep，人物態度明顯改變送 favor；人物突破、晉升或跌境，用 npc 事件更新 realm；玩家得到特殊體質送 body；玩家換裝或外貌改變送 me，附英文 look 與中文 zh。）';
   var S = null, conv = '', userCnt = 0, busy = false, hist = [], itemTab = '丹藥', turn = 0, recent = {};
   var $ = function (id) { return document.getElementById(id); };
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -195,11 +195,18 @@
   function fmtCheck() {
     if (!S || !hist.length) return;
     var last = hist[hist.length - 1];
-    if (!last || last.r !== 'a' || !last.nf) return;
+    if (!last || last.r !== 'a' || !hist.some(function (h) { return h.r === 'u'; })) return;   /* 只有開場白時不檢查 */
+    /* 缺什麼就提醒什麼：沒有正文、正文沒包標籤、沒有按鈕、沒有時空列（舊版載入器沒有 tg，只看 nf） */
+    var bl = last.b || [], tg = last.tg, miss = [];
+    if (!bl.some(function (b) { return b.k === 'p' || b.k === 'd'; })) miss.push('正文是空的（故事只寫在思考裡，或沒有寫）');
+    else if (tg ? !tg.p : last.nf) miss.push('正文與對白沒有包在標籤裡');
+    if (tg ? !tg.b : last.nf) miss.push('沒有輸出 hc-btn 行動按鈕');
+    if (tg ? !tg.s : last.nf) miss.push('沒有 hc-st 時空列');
+    if (!miss.length) return;
     var sig = String((last.b || []).map(function (b) { return b.t || ''; }).join('|').length) + ':' + ((last.b && last.b[0] && last.b[0].t) || '').slice(0, 30);
     if (S.fmtSig === sig) return;
     S.fmtSig = sig;
-    S.fix = (S.fix ? S.fix + '；' : '') + '上回合的回覆沒有照卡片的輸出格式寫（少了 hc-st 時空列、hc-p 旁白、hc-d 對白與 hc-btn 按鈕標籤）；這回合起恢復：時空列寫成 <p class="hc-st">…</p>，旁白寫成 <p class="hc-p">…</p>，對白寫成 <p class="hc-d">【名字】「台詞」</p>，最後輸出 3 到 4 顆 <hc-btn send="…">…</hc-btn>';
+    S.fix = (S.fix ? S.fix + '；' : '') + '上回合的回覆沒有照卡片的輸出格式寫：' + miss.join('、') + '。這回合起恢復：正文一定要寫出來，不可只寫在思考裡；時空列寫成 <p class="hc-st">…</p>，旁白寫成 <p class="hc-p">…</p>，對白寫成 <p class="hc-d">【名字】「台詞」</p>，最後輸出 3 到 4 顆 <hc-btn send="…">…</hc-btn>';
     save();
   }
   function face(name) {
